@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">WeChat Bot</string>
+    <!-- What the bot is called in the app's texts ("…回复谁", "…记得的事"). -->
+    <string name="bot_name">机器人</string>
+</resources>

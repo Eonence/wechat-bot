@@ -1,0 +1,23 @@
+#!/usr/bin/pulseaudio -nF
+# Virtual sound card for the bot (loaded with -n, so nothing from default.pa).
+#
+#   bot_tts  (null sink)   <- the bot plays synthesized speech here (paplay --device=bot_tts)
+#      `-> bot_mic (source) -> WeChat records it as its microphone (default source)
+#   wechat_out (null sink) <- WeChat's own sounds (default sink), discarded, so they
+#                             never leak into the microphone while recording
+#
+# The socket path matches PULSE_SERVER / XDG_RUNTIME_DIR, so every process in the
+# container (WeChat, docker exec shells, the bot) finds the same server.
+
+load-module module-native-protocol-unix auth-anonymous=1 socket=/run/user/1000/pulse/native
+
+load-module module-null-sink sink_name=wechat_out rate=48000 sink_properties=device.description=WeChat_Output
+load-module module-null-sink sink_name=bot_tts rate=48000 sink_properties=device.description=Bot_TTS
+# A real (non-.monitor) source: some apps hide monitor sources from their microphone list.
+load-module module-remap-source source_name=bot_mic master=bot_tts.monitor channels=2 channel_map=front-left,front-right master_channel_map=front-left,front-right source_properties=device.description=Bot_Microphone
+
+set-default-sink wechat_out
+set-default-source bot_mic
+
+# Keep streams on the devices they were opened on.
+load-module module-stream-restore restore_device=false

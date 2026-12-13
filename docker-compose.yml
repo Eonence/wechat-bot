@@ -1,0 +1,139 @@
+# WeChat Bot. The ${...} values come from the .env file next to this one
+# (scripts/setup.ps1 or scripts/setup.sh creates it). Works the same on a PC, a server or a NAS.
+services:
+  wechat:
+    build:
+      context: .
+      args:
+        # WeChat 4.1.13.29 for Linux x86_64. Tencent's URL serves the newest build;
+        # when it changes, the build fails here instead of silently upgrading.
+        WECHAT_DEB_SHA256: d5b21c6e21186a58b2c2fd41712a4ef90f9452735931a6b8500e85c5b0913b0b
+    image: wechat-bot:dev
+    container_name: wechat-bot
+    # Stable device identity: without these every rebuild gets a new hostname and MAC
+    # address, which looks to WeChat like a new computer. scripts/setup picks random ones;
+    # keep them when you move to another machine.
+    hostname: ${WX_HOSTNAME:?run scripts/setup first (WX_HOSTNAME is missing in .env)}
+    mac_address: ${WX_MAC:?run scripts/setup first (WX_MAC is missing in .env)}
+    init: true
+    shm_size: "1gb"
+    ports:
+      # noVNC (WeChat's screen, for logging in): http://localhost:6080/vnc.html on this machine.
+      # VNC_BIND=0.0.0.0 opens it to your local network (it has a password).
+      - "${VNC_BIND:-127.0.0.1}:6080:6080"
+    environment:
+      SCREEN_RESOLUTION: "1440x900x24"
+      VNC_PASSWORD: ${VNC_PASSWORD:-}
+      # Bridge (bot/bridge.py): watches WeChat, sends messages for the brain.
+      # Not published to the host; only the brain reaches it on the compose network.
+      BRIDGE_TOKEN: ${BRIDGE_TOKEN:?run scripts/setup first (BRIDGE_TOKEN is missing in .env)}
+      BRAIN_URL: http://brain:8800
+      WX_WATCH_CHATS: ${WX_WATCH_CHATS:-}
+      WX_OPEN_DELAY: ${WX_OPEN_DELAY:-0.8-2.5}
+    volumes:
+      # WeChat login state and chat files survive container rebuilds.
+      - wechat-home:/home/wechat
+      # Bot scripts, editable on the host without rebuilding.
+      - ./bot:/opt/bot:ro
+    restart: unless-stopped
+
+  brain:
+    build:
+      context: ./brain
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+    image: wechat-bot-brain:dev
+    container_name: wechat-bot-brain
+    # Plain Python on ports above 1024: needs no Linux capabilities and never root.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    ports:
+      # Phone app API and web app. APP_BIND=0.0.0.0 opens it to your local network.
+      - "${APP_BIND:-127.0.0.1}:8810:8810"
+    environment:
+      TZ: ${BOT_TZ:-Asia/Shanghai}
+      LLM_API_FORMAT: ${LLM_API_FORMAT:-openai}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_PROXY: ${LLM_PROXY:-}
+      SEARCH_URL: ${SEARCH_URL:-}
+      BRIDGE_URL: http://wechat:8700
+      BRIDGE_TOKEN: ${BRIDGE_TOKEN:-}
+      BOT_LLM: ${BOT_LLM:-}
+      BOT_EFFORT: ${BOT_EFFORT:-medium}
+      BOT_TOOL_EFFORT: ${BOT_TOOL_EFFORT:-medium}
+      BOT_WEB_TOOLS: ${BOT_WEB_TOOLS:-}
+      BOT_NAME: ${BOT_NAME:-}
+      BOT_CURRENCY: ${BOT_CURRENCY:-}
+      BOT_PERSONA: ${BOT_PERSONA:-}
+      BOT_PERSONA_FILE: ${BOT_PERSONA_FILE-personas/default.txt}
+      BOT_PRIVATE_CHATS: ${BOT_PRIVATE_CHATS:-}
+      BOT_GROUPS: ${BOT_GROUPS:-}
+      BOT_OWNER_CHAT: ${BOT_OWNER_CHAT:-文件传输助手}
+      TTS_FORMAT: ${TTS_FORMAT:-speech}
+      TTS_API_URL: ${TTS_API_URL:-}
+      TTS_API_KEY: ${TTS_API_KEY:-}
+      TTS_VOICE: ${TTS_VOICE:-}
+      TTS_MODEL: ${TTS_MODEL:-}
+      TTS_PROXY: ${TTS_PROXY:-}
+      BOT_VOICE_DAILY_CHARS: ${BOT_VOICE_DAILY_CHARS:-2000}
+      BOT_VOICE_INSTRUCTIONS: ${BOT_VOICE_INSTRUCTIONS:-}
+      BOT_VOICE_MIRROR: ${BOT_VOICE_MIRROR:-0}
+      APP_TOKEN: ${APP_TOKEN:-}
+      BOT_MEMORY_IDLE: ${BOT_MEMORY_IDLE:-600}
+      BOT_HISTORY: ${BOT_HISTORY:-40}
+      BOT_DEBOUNCE: ${BOT_DEBOUNCE:-2.0}
+      BOT_MEDIA_DEBOUNCE: ${BOT_MEDIA_DEBOUNCE:-8.0}
+      BOT_HUMANIZE: ${BOT_HUMANIZE:-1}
+      BOT_QUIET_HOURS: ${BOT_QUIET_HOURS:-}
+      BOT_MAX_PER_MIN: ${BOT_MAX_PER_MIN:-8}
+      BOT_MAX_PER_HOUR: ${BOT_MAX_PER_HOUR:-80}
+      BOT_MAX_PER_DAY: ${BOT_MAX_PER_DAY:-400}
+      # Re-read WeChat's contact list this often (hours; 0 = only when the phone asks).
+      BOT_CONTACTS_SYNC_HOURS: ${BOT_CONTACTS_SYNC_HOURS:-12}
+    volumes:
+      # Chat history, memory, reminders, cached media.
+      - brain-data:/data
+      # Brain code, editable on the host: restart the container to apply.
+      - ./brain:/app:ro
+    restart: unless-stopped
+
+  # Fixed address for your phone and for WeChat's screen, inside your tailnet only:
+  #   https://<TS_HOSTNAME>.<tailnet>.ts.net               -> brain:8810 (phone app, web app)
+  #   https://<TS_HOSTNAME>.<tailnet>.ts.net:8443/vnc.html -> wechat:6080 (WeChat's screen)
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: wechat-bot-tailscale
+    hostname: ${TS_HOSTNAME:-wechat-bot}
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TS_HOSTNAME: ${TS_HOSTNAME:-wechat-bot}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+      # Optional; without it the first start prints a login link (docker logs wechat-bot-tailscale).
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ./docker/tailscale-serve.json:/config/serve.json:ro
+    restart: unless-stopped
+
+  # Optional web search for models without their own (LLM_API_FORMAT=openai): a private
+  # SearXNG. Turn it on with COMPOSE_PROFILES=search and SEARCH_URL=http://search:8080 in .env.
+  search:
+    image: searxng/searxng:latest
+    container_name: wechat-bot-search
+    profiles: ["search"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      SEARXNG_BASE_URL: http://search:8080/
+    volumes:
+      - ./docker/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    restart: unless-stopped
+
+volumes:
+  tailscale-state:
+  wechat-home:
+  brain-data:

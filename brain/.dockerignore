@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.env
+# only the example persona goes into the image (yours are mounted with ./brain at runtime)
+personas/*
+!personas/example.txt
+!personas/default.txt
+web-custom/

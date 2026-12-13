@@ -1,0 +1,113 @@
+# WeChat Bot with ready-made images, for a NAS that can't build images itself, or to move a
+# running bot together with its data. Normally you don't need this: put the project folder on
+# the NAS and create the project from the docker-compose.yml in the project root.
+#
+# Don't edit this template by hand: nas/pack.ps1 (or nas/pack.sh) fills in the __PLACEHOLDERS__
+# and /BASE from your .env and writes the ready-to-paste file into nas-bundle/wechat-bot/.
+# /BASE = the real path of the uploaded folder on the NAS. Import images/*.tar first.
+# Settings: bot.env (brain), wechat.env and tailscale.env (only what those containers need).
+
+services:
+  # First start only: unpack data exported from the old host (migrate/*.tar) into data/,
+  # and make the data folders writable for the other containers (they run as uid 1000).
+  restore:
+    image: wechat-bot-brain:dev
+    container_name: wechat-bot-restore
+    user: "0"
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        for v in wechat-home brain-data tailscale-state; do
+          mkdir -p /data/$$v
+          if [ -f /migrate/$$v.tar ] && [ ! -e /data/$$v/.migrated ]; then
+            tar -xpf /migrate/$$v.tar -C /data/$$v --numeric-owner
+            touch /data/$$v/.migrated
+            echo "restored $$v"
+          fi
+        done
+        chown 1000:1000 /data/wechat-home /data/brain-data
+        echo "data ready"
+    volumes:
+      - /BASE/migrate:/migrate:ro
+      - /BASE/data:/data
+    restart: "no"
+
+  wechat:
+    image: wechat-bot:dev
+    container_name: wechat-bot
+    # Same device identity as before (from .env): WeChat sees the same computer, not a new one.
+    hostname: __WX_HOSTNAME__
+    mac_address: "__WX_MAC__"
+    init: true
+    shm_size: "1gb"
+    mem_limit: 3g
+    env_file: /BASE/wechat.env      # only what the WeChat side needs (no API keys)
+    environment:
+      SCREEN_RESOLUTION: "1440x900x24"
+      BRAIN_URL: http://brain:8800
+    volumes:
+      - /BASE/data/wechat-home:/home/wechat
+      - /BASE/bot:/opt/bot:ro
+    depends_on:
+      restore:
+        condition: service_completed_successfully
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  brain:
+    image: wechat-bot-brain:dev
+    container_name: wechat-bot-brain
+    # Plain Python on ports above 1024: needs no Linux capabilities and never root.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    mem_limit: 512m
+    env_file: /BASE/bot.env
+    environment:
+      TZ: __BOT_TZ__
+      BRIDGE_URL: http://wechat:8700
+    volumes:
+      - /BASE/data/brain-data:/data
+      - /BASE/brain:/app:ro
+    depends_on:
+      restore:
+        condition: service_completed_successfully
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  # Phone app + remote screen, tailnet only (no ports opened on the NAS):
+  #   https://__TS_HOSTNAME__.<tailnet>.ts.net               -> brain:8810 (the phone app)
+  #   https://__TS_HOSTNAME__.<tailnet>.ts.net:8443/vnc.html -> wechat:6080 (WeChat's screen)
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: wechat-bot-tailscale
+    hostname: __TS_HOSTNAME__
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    env_file: /BASE/tailscale.env   # TS_AUTHKEY only
+    environment:
+      TS_HOSTNAME: __TS_HOSTNAME__
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - /BASE/data/tailscale-state:/var/lib/tailscale
+      - /BASE/tailscale-serve.json:/config/serve.json:ro
+    depends_on:
+      restore:
+        condition: service_completed_successfully
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped

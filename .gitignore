@@ -1,0 +1,34 @@
+# ---- Secrets and this installation's own settings (never commit) ----
+.env
+.env.*
+!.env.example
+nas-bundle/
+# your own app name / icon (see docs: android/custom/res)
+android/custom/
+# your own persona files; only the example is shared
+brain/personas/*
+!brain/personas/example.txt
+!brain/personas/default.txt
+
+# ---- Build outputs ----
+*.apk
+*.aab
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+__pycache__/
+*.pyc
+tests/out/
+
+# ---- Local files ----
+samples/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+
+# this install's own web-app icon / name (see docs: phone app)
+brain/web-custom/

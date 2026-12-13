@@ -1,0 +1,8 @@
+# Everything is stored and checked out with LF (shell scripts and docker/ files run inside Linux containers),
+# except PowerShell scripts. 统一用 LF 换行（脚本在 Linux 容器里运行），PowerShell 脚本除外。
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.jar binary
+*.tar binary

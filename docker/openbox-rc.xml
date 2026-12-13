@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Minimal openbox config: new windows get focus, no key or mouse bindings. -->
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <focus>
+    <focusNew>yes</focusNew>
+    <followMouse>no</followMouse>
+  </focus>
+  <placement>
+    <policy>Smart</policy>
+    <center>yes</center>
+  </placement>
+  <desktops>
+    <number>1</number>
+  </desktops>
+  <keyboard>
+    <!-- No global bindings: every key goes to WeChat. -->
+  </keyboard>
+  <mouse>
+    <!--
+      Intentionally empty. A "Left Press -> Focus/Raise" binding on the Client or
+      Frame context makes openbox grab the button; WeChat 4.1.x (Qt, XInput2)
+      then never sees the click (hover still works). Tested on 4.1.13.29.
+    -->
+  </mouse>
+</openbox_config>
