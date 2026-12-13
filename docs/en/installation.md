@@ -21,7 +21,8 @@ Updating, stopping and moving to another machine later are under [Later on](#lat
 ## Before you start
 
 - An x86_64 machine with Docker (including Compose) and 4 GB of RAM or more; WeChat alone takes over 1 GB.
-  ARM machines won't work (Raspberry Pi, Apple-silicon Macs, ARM-based NAS): the official Linux WeChat is x86_64 only.
+  It has only been tested on x86_64 so far. ARM machines (Raspberry Pi, Apple-silicon Macs, ARM-based NAS) haven't been
+  tested and the image installs the x86_64 build of WeChat, so they can't run it for now.
   To keep the bot online, use a machine that stays on.
 - A WeChat account, preferably a spare one. Logging in here signs it out of WeChat on any other computer.
 - An API key for a language model, plus its base URL and model name (from your provider's docs).
@@ -122,7 +123,7 @@ Requirements:
 
 - DSM 7.2 or later. Container Manager's Project feature arrived in 7.2; the version is under Control Panel → Info Center → General.
 - An Intel or AMD CPU (Control Panel → Info Center → General → "CPU"), usually the "+" models such as DS224+, DS423+, DS923+.
-  ARM models (the j series, DS223, DS124 and so on) can't run it.
+  ARM models (the j series, DS223, DS124 and so on) can't run it for now (it has only been tested on x86_64).
 - 4 GB of RAM or more is safer.
 
 Steps:

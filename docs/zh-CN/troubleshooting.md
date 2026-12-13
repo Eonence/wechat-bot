@@ -22,7 +22,7 @@ docker exec wechat-bot tail -n 50 /home/wechat/logs/bridge.log
 国内网络拉 Docker Hub 的镜像、下载 Python 包可能很慢。给 Docker 配一个镜像加速，`.env` 里的 `PIP_INDEX_URL` 填一个 pip 镜像。
 
 **机器是 ARM 的（树莓派、苹果 M 系列 Mac、ARM 的 NAS）**
-跑不了，官方 Linux 版微信只有 x86_64 的。
+目前只在 x86_64 上测试过，镜像里装的也是 x86_64 版的微信，ARM 的机器暂时跑不了。
 
 ## 微信
 

@@ -23,7 +23,7 @@ whether someone has already done it.
 Configure a Docker registry mirror if Docker Hub is slow where you are, and set `PIP_INDEX_URL` in `.env` to a pip mirror.
 
 **ARM machine (Raspberry Pi, Apple-silicon Mac, ARM NAS)**
-Not supported: the official Linux WeChat is x86_64 only.
+Not for now: it has only been tested on x86_64, and the image installs the x86_64 build of WeChat.
 
 ## WeChat
 
