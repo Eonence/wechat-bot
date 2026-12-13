@@ -9,8 +9,11 @@ It answers in the language you write in.
 
 Everyday chat, ideas, birthday wishes and other writing, translation, sums and unit conversions need no web access.
 
-For things that change, like weather, exchange rates, news, opening hours and prices, it searches first and then
-answers, ending with the link it got the answer from so you can open it and check for yourself.
+For things that change, like weather, exchange rates, news and opening hours, it searches first and then answers,
+ending with the link it got the answer from so you can open it and check for yourself.
+
+It can only read public web pages. Anything behind a login or inside an app, such as live prices on big shopping
+sites or parcel tracking, is out of reach; at most it finds public reports about it, and it says so.
 
 Send a picture and ask "what's this?" or "check this table for me" (needs a vision model). Send a PDF, Word, Excel or
 text file and say "summarize this".
@@ -46,7 +49,7 @@ A reminder just says something at the set time. A scheduled task does something 
 A task can have a condition. On days it isn't met, nothing is sent:
 
 - Every morning at 7, check whether it'll rain and only then remind me to take an umbrella
-- Check the price of an iPhone 16 every day and tell me only when it drops below 5000 yuan
+- Check the US dollar exchange rate every morning at 9 and tell me only when it drops below 6.5 yuan
 - Every night at 10, sum up what the group talked about today (set it in the group)
 
 Each run is a model call, so by default only owners can create them; you can turn it on for others on the phone.
@@ -97,13 +100,15 @@ accordingly and remembers them more accurately.
 
 ## Shopping and prices
 
-Ask what something costs, where it's cheapest or what's on sale, and it checks where you live (from its memory) and
-looks at that country's shops, price comparison and deal sites first, quoting prices in the local currency. If it
-doesn't know where you are yet, it asks. Some store catalogs differ by area; for those it asks for your neighborhood
-or postal code.
+Ask what something costs or where it's cheapest, and it checks where you live (from its memory) and searches the
+shopping and price comparison sites people there use, quoting prices in the local currency. If it doesn't know where
+you are yet, it asks. Shops that need a login or block automated visitors can't be opened, so for those it can only
+give a rough figure from public reports; the app's own price is what counts. Some store catalogs differ by area; for
+those it asks for your neighborhood or postal code.
 
-Questions about local life, like fuel prices, weather, travel, parcels, doctors, renting, second-hand, jobs,
-government services or tickets, also start from the sites people where you live actually use.
+Questions about local life, like fuel prices, weather, the subway, opening hours or where to renew a passport, start
+from the sites people where you live actually use. Parcel tracking, rentals and second-hand marketplaces usually need
+a login or a captcha, so it points you to the right site or app instead.
 
 ## Voice
 

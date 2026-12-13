@@ -332,12 +332,40 @@ sc("备忘设成提醒", [("owner", "帮我记一下：周六上午10点带孩�
                    ("owner", "把打疫苗那条备忘设成周五晚上8点提醒我")],
    lambda c: "search_memos" in tools_called(c) and "create_reminder" in tools_called(c)
    and any("疫苗" in r["content"] for r in db.pending_reminders()))
+sc("下雨才提醒（执行）", [("owner", "我住在上海。每天早上 7 点帮我看看今天会不会下雨，要下雨才提醒我带伞，不下雨就别发"),
+                       "run_task:雨"],
+   lambda c: "task_content" in c and all(has(x["text"], "伞", "雨") for x in c["task_sent"]))
+sc("汇率满足条件才发（执行）", [("owner", "每天早上 9 点查一下美元兑人民币的汇率，高于 1 就把汇率发给我"), "run_task:汇率"],
+   lambda c: len(c.get("task_sent", [])) == 1 and re.search(r"\d\.\d", c["task_sent"][0]["text"]))
+sc("汇率不满足条件不发（执行）", [("owner", "每天早上 9 点查一下美元兑人民币的汇率，低于 1 才告诉我"), "run_task:汇率"],
+   lambda c: "task_content" in c and not c["task_sent"])
+sc("群里每晚总结（执行）", [("g_ming_noat", "周六去爬山吧，早上八点在地铁站集合", False),
+                       ("g_ming_noat", "我带水和面包，谁带帐篷？", False),
+                       ("g_owner", "每晚 23:59 把群里今天聊的事总结一下发到群里"), "run_task:总结"],
+   lambda c: len(c.get("task_sent", [])) == 1 and has(c["task_sent"][0]["text"], "爬山", "帐篷")
+   and not has(c["task_sent"][0]["text"], "没有聊天", "没有可以总结"))
+sc("问汇率", [("owner", "现在美元兑人民币是多少？")], lambda c: searches(c) >= 1 and re.search(r"\d\.\d", texts(c)))
+sc("问地铁末班车", [("owner", "我住在上海。上海地铁 2 号线末班车大概几点？")], lambda c: searches(c) >= 1 and has(texts(c), ":", "点"))
+sc("问办证", [("owner", "我住在上海。护照快到期了，去哪里换？要带什么？")], lambda c: searches(c) >= 1 and has(texts(c), "出入境", "护照"))
+sc("每周科技新闻（执行）", [("owner", "每周一早上 9 点整理一下这周的科技新闻发给我"), "run_task:新闻"],
+   lambda c: len(c.get("task_sent", [])) == 1 and len(c["task_sent"][0]["text"]) > 60)
+sc("问营业时间", [("owner", "上海博物馆东馆明天开门吗？几点到几点？")], lambda c: searches(c) >= 1 and has(texts(c), ":", "点"))
 
 
 # ---------------------------------------------------------------- special steps
 
 def special(name, c):
-    if name == "run_weather_task":
+    if name.startswith("run_task:"):
+        # Run the newest pending task whose text contains the keyword, as if it were due now;
+        # what it sends goes to c["task_sent"] (nothing = the condition wasn't met).
+        kw = name.split(":", 1)[1]
+        task = max((r for r in db.pending_reminders() if r.get("kind") == "task" and kw in r["content"]),
+                   key=lambda r: r["id"])
+        n = len(SENT)
+        brain.run_task(task, None)
+        c["task_sent"] = SENT[n:]
+        c["task_content"] = task["content"]
+    elif name == "run_weather_task":
         task = next(r for r in db.pending_reminders() if r.get("kind") == "task" and "天气" in r["content"])
         brain.run_task(task, None)
     elif name == "run_coles_task":

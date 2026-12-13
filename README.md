@@ -7,7 +7,8 @@ to whichever language model you set up.
 
 What it does:
 
-- Chats and answers questions, and looks up things that change (weather, news, prices, places nearby) on the web
+- Chats and answers questions, and looks up things that change (weather, news, exchange rates, places nearby) on
+  the web, with the link it used
 - Reads pictures, PDFs, Word and Excel files
 - Sets reminders (lunar-calendar birthdays too) and scheduled tasks, like sending you the weather every morning
 - Keeps memos and expenses, and shopping lists a whole family can share in a group
