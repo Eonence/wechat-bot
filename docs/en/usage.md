@@ -12,9 +12,6 @@ Everyday chat, ideas, birthday wishes and other writing, translation, sums and u
 For things that change, like weather, exchange rates, news and opening hours, it searches first and then answers,
 ending with the link it got the answer from so you can open it and check for yourself.
 
-It can only read public web pages. Anything behind a login or inside an app, such as live prices on big shopping
-sites or parcel tracking, is out of reach; at most it finds public reports about it, and it says so.
-
 Send a picture and ask "what's this?" or "check this table for me" (needs a vision model). Send a PDF, Word, Excel or
 text file and say "summarize this".
 
@@ -102,13 +99,10 @@ accordingly and remembers them more accurately.
 
 Ask what something costs or where it's cheapest, and it checks where you live (from its memory) and searches the
 shopping and price comparison sites people there use, quoting prices in the local currency. If it doesn't know where
-you are yet, it asks. Shops that need a login or block automated visitors can't be opened, so for those it can only
-give a rough figure from public reports; the app's own price is what counts. Some store catalogs differ by area; for
-those it asks for your neighborhood or postal code.
+you are yet, it asks. Some store catalogs differ by area; for those it asks for your neighborhood or postal code.
 
 Questions about local life, like fuel prices, weather, the subway, opening hours or where to renew a passport, start
-from the sites people where you live actually use. Parcel tracking, rentals and second-hand marketplaces usually need
-a login or a captcha, so it points you to the right site or app instead.
+from the sites people where you live actually use.
 
 ## Voice
 
