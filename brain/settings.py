@@ -18,6 +18,7 @@ import random
 import re
 import threading
 import time
+import unicodedata
 
 import db
 
@@ -137,28 +138,65 @@ def binding_active() -> bool:
     return bool(b.get("code")) and time.time() < b.get("expires", 0)
 
 
-BIND_RE = re.compile(r"^\s*绑定\s*(\d{6})\s*$")
+# "绑定 123456" as people really type it: "绑定：123456", "绑定码 123 456", "绑定123456。",
+# full-width digits from a Chinese keyboard, or just the six digits.
+BIND_RE = re.compile(r"^(绑定\s*(?:验证码|码)?)?[\s:：]*((?:[0-9]\s*){6})[\s。.!！~～]*$")
+# "绑定" followed by a number of the wrong length: a typo, not a guess (doesn't use up a try).
+BIND_LOOSE_RE = re.compile(r"^绑定\s*(?:验证码|码)?[\s:：]*[0-9][0-9\s]*[\s。.!！~～]*$")
+NO_BINDING = "现在没有在等绑定，验证码可能已经过期或作废了。要绑定的话，在手机 APP 里「添加主人」重新生成一个吧。"
+BIND_FORMAT = "绑定码是 6 位数字，照手机 APP 上显示的发「绑定 123456」这样就行。"
+
+
+def _bind_match(text: str):
+    return BIND_RE.match(unicodedata.normalize("NFKC", text or "").strip())
+
+
+def says_bind(text: str) -> bool:
+    """"绑定" + a number (any length; not a bare number: that could be anything)."""
+    return bool(BIND_LOOSE_RE.match(unicodedata.normalize("NFKC", text or "").strip()))
 
 
 def try_bind(text: str, wxid: str, name: str, chat: str) -> str | None:
-    """If `text` is "绑定 <valid code>", add the sender as an owner. Returns a reply, or None."""
-    m = BIND_RE.match(text or "")
+    """While a code is waiting: if `text` is a code, check it and add the sender as an owner.
+    Returns a reply, or None if `text` is not a code."""
+    m = _bind_match(text)
     if not m:
         return None
+    given = re.sub(r"\s", "", m.group(2))
     with _lock:
         b = db.get_setting("bind", {})
         if not b.get("code") or time.time() > b.get("expires", 0):
-            return "这个绑定码不对或者已经过期啦，在手机 APP 里重新生成一个吧。"
-        if not hmac.compare_digest(m.group(1), b["code"]):
+            return NO_BINDING
+        if not hmac.compare_digest(given.encode(), b["code"].encode()):
             tries = b.get("tries", 0) + 1
             if tries >= BIND_MAX_TRIES:
                 db.set_setting("bind", {})  # too many wrong guesses: void it
-                return "绑定码错了太多次，这个码已经作废，在手机 APP 里重新生成一个吧。"
+                return "绑定码错了太多次，这个码已经作废了。在手机 APP 里「添加主人」重新生成一个吧。"
             db.set_setting("bind", {**b, "tries": tries})
-            return "这个绑定码不对或者已经过期啦，在手机 APP 里重新生成一个吧。"
+            return f"绑定码不对哦，对一下手机 APP 上显示的 6 位数字再发一次（还能试 {BIND_MAX_TRIES - tries} 次）。"
         if not wxid:
             return "我还没读到你的微信号，过几秒再发一次「绑定 + 验证码」试试？"
         db.set_setting("bind", {})
     if not add_owner(wxid, name, chat):
         return f"你（微信号 {wxid}）本来就是我的主人呀~"
     return f"绑定成功！以后你（微信号 {wxid}）就是我的主人啦~"
+
+
+# ---------------------------------------------------------------- renamed chats
+
+def rename_chat(old_key: str, new_chat: str, key_of) -> list[str]:
+    """A private chat changed its title (the contact's remark was changed): keep it in the
+    reply list and as the owner's chat. Returns what was changed."""
+    changed = []
+    with _lock:
+        rt = reply_to()
+        if any(key_of(n) == old_key for n in rt["private"]):
+            rt["private"] = list(dict.fromkeys(new_chat if key_of(n) == old_key else n for n in rt["private"]))
+            db.set_setting("replyTo", rt)
+            changed.append("回复名单")
+        lst = owners()
+        if any(key_of(o.get("chat", "")) == old_key for o in lst):
+            db.set_setting("owners", [{**o, "chat": new_chat} if key_of(o.get("chat", "")) == old_key else o
+                                      for o in lst])
+            changed.append("主人的聊天")
+    return changed

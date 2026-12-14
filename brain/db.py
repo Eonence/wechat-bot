@@ -254,6 +254,20 @@ def set_chat_memory(chat_key: str, summary: str, upto_ts: float) -> None:
 
 # ---------------------------------------------------------------- settings / people / usage
 
+def move_private_chat(old_key: str, new_key: str, old_chat: str, new_chat: str) -> int:
+    """A private chat got a new title: pending reminders, memos and the chat summary follow it.
+    Returns how many reminders moved."""
+    with conn() as c:
+        n = c.execute("UPDATE reminders SET chat=?, chat_key=?, "
+                      "person_name=CASE WHEN person_name=? THEN ? ELSE person_name END "
+                      "WHERE chat_key=? AND is_group=0 AND status='pending'",
+                      (new_chat, new_key, old_chat, new_chat, old_key)).rowcount
+        c.execute("UPDATE memos SET chat_key=? WHERE chat_key=?", (new_key, old_key))
+        if not c.execute("SELECT 1 FROM chat_memory WHERE chat_key=?", (new_key,)).fetchone():
+            c.execute("UPDATE chat_memory SET chat_key=? WHERE chat_key=?", (new_key, old_key))
+    return n
+
+
 def get_setting(key: str, default=None):
     with conn() as c:
         r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()

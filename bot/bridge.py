@@ -51,6 +51,7 @@ BRAIN_URL = os.environ.get("BRAIN_URL", "").rstrip("/")
 PORT = int(os.environ.get("BRIDGE_PORT", "8700"))
 SEND_TIMEOUT = 90
 FROM_BOT_WINDOW = 600  # seconds during which an "out" message may be our own echo
+_NOT_YET = object()    # the brain has not told us which chats to watch yet
 
 
 def log(msg: str) -> None:
@@ -181,7 +182,7 @@ class Bridge(Watcher):
     def sync_watch_forever(self, static: list[str]) -> None:
         """Every 15 s ask the brain which chats to open. "all" while an owner-binding code
         is active, so the binding message is seen in whatever chat it arrives."""
-        last = None
+        last: object = _NOT_YET  # not None: None means "all chats", and must be applied too
         while True:
             if BRAIN_URL:
                 try:

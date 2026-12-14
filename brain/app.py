@@ -146,6 +146,30 @@ def _label(it: dict, chat_key_: str, people: dict) -> str:
     return f"[{_ts(it['ts'])} {name}{extra}]"
 
 
+def in_reply_order(items: list[dict]) -> list[dict]:
+    """History is stored in the order things were sent. A reply that took a while to write lands
+    after messages that came in meanwhile, and a reminder can land between a message and its
+    answer. For the model, each bot message goes right after the newest message it had seen
+    ("upto"; 0 for reminders and task results), so whatever is still unanswered comes last.
+    Older items without "upto" stay where they are."""
+    out: list[dict] = []
+    for it in items:
+        if it.get("role") == "assistant" and "upto" in it:
+            i = len(out)
+            while i and out[i - 1].get("role") == "user" and out[i - 1].get("ts", 0) > (it["upto"] or 0):
+                i -= 1
+            out.insert(i, it)
+        else:
+            out.append(it)
+    return out
+
+
+def answered(items: list[dict], to: str, since: float) -> bool:
+    """Has a reply to `to` (a due key) already answered everything up to `since`?"""
+    return any(it.get("role") == "assistant" and it.get("to") == to and (it.get("upto") or 0) >= since
+               for it in items)
+
+
 def build_messages(items: list[dict], chat_key_: str = "", people: dict | None = None) -> list[dict]:
     people = people if people is not None else db.all_people()
     media_idx = [i for i, it in enumerate(items) if it.get("image") or it.get("file")]
@@ -289,6 +313,7 @@ class Brain:
         self.limiter = humanize.RateLimiter()
         self.people_seen: set[tuple] = set()
         self.trouble_sent: dict[str, float] = {}
+        self.private_chats: dict | None = None
 
     # ---- events
 
@@ -327,18 +352,26 @@ class Brain:
         }
         if is_owner and not out:
             item["owner"] = True
+        if not out and not group and sender_id:
+            self._follow_rename(sender_id, key, chat)
         store.append(key, item)
         self._remember_person(item, key)
+        rt = settings.reply_to()
 
         # Owner binding: "绑定 123456" with the code shown in the phone app, in a private chat.
-        if not out and not group and settings.binding_active():
-            answer = settings.try_bind(item["text"], sender_id, item["sender"], chat)
+        if not out and not group:
+            answer = None
+            if settings.binding_active():
+                answer = settings.try_bind(item["text"], sender_id, item["sender"], chat)
+                if answer is None and settings.says_bind(item["text"]):
+                    answer = settings.BIND_FORMAT    # "绑定 1234567": a typo, not a wrong code
+            elif settings.says_bind(item["text"]) and (is_owner or _allowed(rt["private"], key)):
+                answer = settings.NO_BINDING   # not for the model: it would say it has no such feature
             if answer:
                 log(f"binding attempt in {chat!r} (微信号 {sender_id or '?'}): {answer}")
-                self.pool.submit(self._send_and_store, key, chat, answer)
+                self.pool.submit(self._send_and_store, key, chat, answer, key, item["ts"])
                 return
 
-        rt = settings.reply_to()
         if out:
             trigger = owner_chat
         elif group:
@@ -349,10 +382,47 @@ class Brain:
             f"{item['type']} | {item['text'][:40]!r}{' | reply' if trigger else ''}")
         if trigger:
             wait = MEDIA_DEBOUNCE if item["type"] in ("image", "sticker", "file") else DEBOUNCE
+            # One pending reply per person: in a group, two people @-ing the bot at once both get one.
+            due_key = f"{key}\n{sender_id or item['sender']}" if group else key
             with self.lock:
-                self.due[key] = {"at": time.time() + wait, "chat": chat, "group": group,
-                                 "sender": item["sender"], "senderId": sender_id,
-                                 "owner": owner_chat, "isOwner": is_owner}
+                self.due[due_key] = {"at": time.time() + wait, "key": key, "chat": chat, "group": group,
+                                     "sender": item["sender"], "senderId": sender_id, "ts": item["ts"],
+                                     "owner": owner_chat, "isOwner": is_owner}
+
+    # ---- a contact's remark changed: same 微信号, new chat title
+
+    def _private_chats(self) -> dict:
+        """微信号 -> {"key", "chat"} of their private chat. Built from the history once."""
+        if self.private_chats is None:
+            known = db.get_setting("privateChats", None)
+            if known is None:
+                known = {}
+                for k in store.chat_keys():
+                    for it in reversed(store.recent(k, 200)):
+                        if it.get("role") == "user" and not it.get("group") and it.get("senderId") \
+                                and it.get("sender") != "机主" and it["senderId"] not in known:
+                            title = it.get("chat") or it.get("sender") or k
+                            known[it["senderId"]] = {"key": chat_key(title), "chat": title}
+                db.set_setting("privateChats", known)
+            self.private_chats = known
+        return self.private_chats
+
+    def _follow_rename(self, wxid: str, key: str, chat: str) -> None:
+        """The 微信号 comes from this chat's own profile card (the bridge never reuses it across
+        chats), so a known 微信号 under a new title is the same person, renamed: move their
+        history, reminders, memos and settings to the new title."""
+        known = self._private_chats()
+        old = known.get(wxid)
+        if old and old["key"] != key:
+            other = next((w for w, c in known.items() if c["key"] == key and w != wxid), None)
+            moved = 0 if other else store.merge_into(old["key"], key, old["chat"], chat)
+            reminders = db.move_private_chat(old["key"], key, old["chat"], chat)
+            changed = settings.rename_chat(old["key"], chat, chat_key)
+            log(f"「{old['chat']}」改名成了「{chat}」（微信号 {wxid}）：搬过来 {moved} 条聊天记录、"
+                f"{reminders} 个提醒" + (f"，更新了{'、'.join(changed)}" if changed else ""))
+        if old != {"key": key, "chat": chat}:
+            known[wxid] = {"key": key, "chat": chat}
+            db.set_setting("privateChats", known)
 
     def _remember_person(self, item: dict, key: str) -> None:
         """Keep the people table (name, 微信号) current so the phone can label them."""
@@ -371,13 +441,23 @@ class Brain:
             if (old.get("relation") or old.get("notes")) and not (new.get("relation") or new.get("notes")):
                 db.upsert_person(p[0], relation=old.get("relation", ""), notes=old.get("notes", ""))
 
-    def _send_and_store(self, key: str, chat: str, text: str) -> None:
+    def _send_and_store(self, key: str, chat: str, text: str, to: str = "", upto: float = 0) -> bool:
+        """Send a fixed text. `to` / `upto`: the reply target and the newest message it answers."""
         res = bridge_send(chat, text)
         if res.get("ok"):
             self.limiter.record()
-            store.append(key, {"role": "assistant", "text": text, "ts": time.time(), "type": "text"})
-        else:
-            log(f"send failed in {chat!r}: {res.get('error')}")
+            store.append(key, {"role": "assistant", "text": text, "ts": time.time(), "type": "text",
+                               "to": to, "upto": upto})
+            return True
+        log(f"send failed in {chat!r}: {res.get('error')}")
+        return False
+
+    def notify_owners(self, text: str, skip_key: str = "") -> None:
+        """Tell the owners something went wrong (their private chats; 文件传输助手 if none)."""
+        chats = [c for c in settings.owner_chats() if chat_key(c) != skip_key] or \
+            ([OWNER_CHAT] if chat_key(OWNER_CHAT) != skip_key else [])
+        for c in chats:
+            self._send_and_store(chat_key(c), c, text)
 
     def _echo_of_own_reply(self, key: str, text: str) -> bool:
         """Safety net if the bridge failed to mark our reply as fromBot. Group replies
@@ -447,12 +527,15 @@ class Brain:
             if attempts >= 5:
                 db.set_reminder(r["id"], status="failed", attempts=attempts)
                 log(f"reminder #{r['id']} failed for good: {res.get('error')}")
+                self.notify_owners(f"有个提醒没发出去：给「{r['chat']}」的「{r['content'][:40]}」"
+                                   f"（{tools.fmt(r['due_ts'])}），试了 5 次都没发成功。"
+                                   "可能对方删了我，或者改了备注名、群名。", skip_key=r["chat_key"])
             else:  # try again in a minute
                 db.set_reminder(r["id"], attempts=attempts, due_ts=now + 60)
                 log(f"reminder #{r['id']} not sent ({res.get('error')}); retry {attempts}/4 in 60s")
             return
         self.limiter.record()
-        store.append(r["chat_key"], {"role": "assistant", "text": text, "ts": now, "type": "text"})
+        store.append(r["chat_key"], {"role": "assistant", "text": text, "ts": now, "type": "text", "upto": 0})
         nxt = tools.next_occurrence(r["due_ts"], r["repeat"], now, r.get("anchor_day"))
         if nxt is None:
             db.set_reminder(r["id"], status="done", sent_ts=now, attempts=0)
@@ -479,7 +562,8 @@ class Brain:
                      "按任务要求做，需要最新信息就先联网搜索；直接给出结果，简洁实用，可以分点；"
                      "不要提问，不要说“好的我来帮你”这类开场白。"
                      f"任务里有{tools.ONLY_IF}…】的，先检查条件：这次不满足就只回复 {SKIP_MARK}，别的什么都不要写；"
-                     "满足了就照常给出结果，并说明满足了什么条件。" + LANG_NOTE)
+                     "满足了就直接给出结果，就像普通的定时任务一样：不要提检查条件的过程，"
+                     "不要说“条件满足”“所以发送”之类的话。" + LANG_NOTE)
         msgs = [{"role": "user", "content": [{"type": "text", "text": f"定时任务：{r['content']}"}]}]
         ctx = tools.Context(chat=r["chat"], chat_key=r["chat_key"], group=bool(r["is_group"]),
                             person_key=r["person_key"], person_name=r["person_name"], owner=True)
@@ -503,13 +587,16 @@ class Brain:
         res = bridge_send(r["chat"], outgoing)
         if not res.get("ok"):
             log(f"task #{r['id']}: send failed: {res.get('error')}")
+            self.notify_owners(f"定时任务「{r['content'][:40]}」的结果没发到「{r['chat']}」"
+                               f"（{res.get('error') or '发送失败'}）。可能对方删了我，或者改了备注名、群名。",
+                               skip_key=r["chat_key"])
             return
         self.limiter.record()
         actions = [f"定时任务 #{r['id']}「{r['content'][:30]}」"]
         if info.get("webSearches"):
             actions.append(f"联网搜索 {info['webSearches']} 次")
         store.append(r["chat_key"], {"role": "assistant", "text": text, "ts": time.time(), "type": "text",
-                                     "actions": actions})
+                                     "actions": actions, "upto": 0})
         log(f"🗓 task #{r['id']} → {r['chat']} | {outgoing[:50]!r} | {json.dumps(info, ensure_ascii=False)}"
             + (f" | next {tools.fmt(nxt)}" if nxt else ""))
 
@@ -522,7 +609,8 @@ class Brain:
             with self.lock:
                 self.running.discard(key)
 
-    def reply(self, key: str, d: dict) -> None:
+    def reply(self, due_key: str, d: dict) -> None:
+        key = d.get("key", due_key)
         times = self.sent_times[key]
         if len(times) == MAX_REPLIES_PER_MIN and time.time() - times[0] < 60:
             log(f"rate limit: not replying in {d['chat']!r} (>{MAX_REPLIES_PER_MIN}/min)")
@@ -537,11 +625,17 @@ class Brain:
                 if not used["notified"]:
                     db.add_usage(day, person_key, notified=True)
                     out = f"@{d['sender']} {LIMIT_NOTICE}" if d["group"] else LIMIT_NOTICE
-                    self._send_and_store(key, d["chat"], out)
+                    self._send_and_store(key, d["chat"], out, due_key, d.get("ts", 0))
                 log(f"daily limit: {d['sender']} used {used['replies']}/{lim['dailyReplies']} replies today")
                 return
         items = store.recent(key, HISTORY)
-        messages = build_messages(items, key)
+        if answered(items, due_key, d.get("ts", 0)):
+            return   # a reply written while this came in already covered it
+        # The newest message of this person that this reply answers.
+        upto = max((it.get("ts", 0) for it in items if it.get("role") == "user" and (
+            not d["group"] or it.get("sender") == d["sender"]
+            or (d.get("senderId") and it.get("senderId") == d["senderId"]))), default=0)
+        messages = build_messages(in_reply_order(items), key)
         if not messages or messages[-1]["role"] != "user":
             return
         now = datetime.now(TZ)
@@ -551,9 +645,10 @@ class Brain:
         if d["owner"]:
             where = "这是机主自己的「文件传输助手」，机主在跟你说话，请回复机主最新的消息。"
         elif d["group"]:
-            where = f"这是微信群「{d['chat']}」。请只回复 {d['sender']} 最新的、@你的那条消息。"
+            where = (f"这是微信群「{d['chat']}」。请只回复 {d['sender']} 最新的、@你的消息"
+                     f"（{d['sender']} 连着发了几条的话，一起回）。")
         else:
-            where = f"这是和「{d['chat']}」的微信私聊，请回复对方最新的消息。"
+            where = f"这是和「{d['chat']}」的微信私聊，请回复对方最新的消息（对方连着发了几条的话，一起回）。"
         where += memory_note(ctx, key, items)
         # What this person may use: everything for the owner, the phone-set limits otherwise.
         allowed = tools.allowed_tools(is_owner, lim)
@@ -591,7 +686,8 @@ class Brain:
             log(f"model error for {d['chat']!r}: {e}")
             if time.time() - self.trouble_sent.get(key, 0) > TROUBLE_EVERY:
                 self.trouble_sent[key] = time.time()
-                self._send_and_store(key, d["chat"], f"@{d['sender']} {TROUBLE_NOTICE}" if d["group"] else TROUBLE_NOTICE)
+                self._send_and_store(key, d["chat"], f"@{d['sender']} {TROUBLE_NOTICE}" if d["group"] else TROUBLE_NOTICE,
+                                     due_key, upto)
             return
         if llm.needs_polish(text, last_user):
             text = llm.polish(text)
@@ -646,7 +742,7 @@ class Brain:
             actions.append(f"联网搜索 {info['webSearches']} 次")
         if info.get("webFetches"):
             actions.append(f"读网页 {info['webFetches']} 次")
-        item = {"role": "assistant", "text": text, "ts": time.time(), "type": "text"}
+        item = {"role": "assistant", "text": text, "ts": time.time(), "type": "text", "to": due_key, "upto": upto}
         if actions:
             item["actions"] = actions
         store.append(key, item)

@@ -1071,6 +1071,154 @@ def test_version_everywhere():
 
 
 
+# ---------------------------------------------------------------- bursts, binding forms, renames
+
+def test_reply_order_puts_unanswered_last():
+    def u(t, ts):
+        return {"role": "user", "text": t, "ts": ts, "sender": "小李"}
+    items = [u("在吗", 1), u("问个事", 4), u("今天星期几", 5), {"role": "assistant", "text": "在呀", "ts": 6, "upto": 1}]
+    assert [it["text"] for it in app.in_reply_order(items)] == ["在吗", "在呀", "问个事", "今天星期几"]
+    items = [u("a", 1), {"role": "assistant", "text": "r", "ts": 2, "upto": 1}, u("b", 3),
+             {"role": "assistant", "text": "【提醒】", "ts": 4, "upto": 0}]
+    assert [it["text"] for it in app.in_reply_order(items)] == ["a", "r", "【提醒】", "b"]
+    old = [u("a", 1), u("b", 3), {"role": "assistant", "text": "legacy", "ts": 4}]
+    assert app.in_reply_order(old) == old
+    assert app.answered([{"role": "assistant", "to": "k", "upto": 5}], "k", 5)
+    assert not app.answered([{"role": "assistant", "to": "k", "upto": 4}], "k", 5)
+    assert not app.answered([{"role": "assistant", "to": "other", "upto": 9}], "k", 5)
+
+
+def drain(brain):
+    while brain.due:
+        k = next(iter(brain.due))
+        brain.reply(k, brain.due.pop(k))
+    time.sleep(0.2)
+
+
+def test_messages_during_reply_get_answered():
+    settings.set_reply_to(["*"], ["*"])
+    b = app.Brain()
+    b.limiter.wait_time = lambda: 0
+    real = llm.reply
+    state = {"first": True}
+
+    def slow(messages, *a, **k):
+        if state["first"]:   # while the first reply is being written, two more messages come in
+            state["first"] = False
+            b.handle(ev("连发", "问你个事", wxid="lf_wx"))
+            b.handle(ev("连发", "今天星期几", wxid="lf_wx"))
+        return real(messages, *a, **k)
+    llm.reply = slow
+    SENT.clear()
+    try:
+        b.handle(ev("连发", "在吗", wxid="lf_wx"))
+        drain(b)
+    finally:
+        llm.reply = real
+    assert len(SENT) == 2, SENT
+    assert "在吗" in SENT[0][2] and "星期几" not in SENT[0][2], SENT
+    assert "问你个事" in SENT[1][2] and "今天星期几" in SENT[1][2], SENT
+    # A turn queued while its messages were already being answered sends nothing more.
+    SENT.clear()
+    b.handle(ev("连发2", "第一句", wxid="lf2_wx"))
+    b.handle(ev("连发2", "第二句", wxid="lf2_wx"))
+    d = b.due.pop("连发2")
+    b.reply("连发2", d)
+    b.reply("连发2", dict(d))
+    assert len(SENT) == 1, SENT
+
+
+def test_group_two_people_at_once():
+    settings.set_reply_to(["*"], ["*"])
+    b = app.Brain()
+    b.limiter.wait_time = lambda: 0
+    s = deliver(b, ev("双人群", "@机器人 一年几个月", group=True, sender="小明", wxid="m_wx", at=True),
+                ev("双人群", "@机器人 一周几天", group=True, sender="小红", wxid="h_wx", at=True))
+    texts = [x[2] for x in s]
+    assert len(texts) == 2 and any(t.startswith("@小明 ") for t in texts) and any(t.startswith("@小红 ") for t in texts), texts
+
+
+def test_bind_forms():
+    full = str.maketrans("0123456789", "０１２３４５６７８９")
+    for form in ("绑定：{c}", "绑定 {a} {b}", "绑定{c}。", "绑定 {f}", "{c}", "绑定码 {c}", " 绑定  {c} ！"):
+        code = settings.new_bind_code()["code"]
+        text = form.format(c=code, a=code[:3], b=code[3:], f=code.translate(full))
+        msg = settings.try_bind(text, "form_wx", "F", "F")
+        assert msg and "成功" in msg, (text, msg)
+        settings.remove_owner("form_wx")
+    settings.new_bind_code()
+    for text in ("绑定 12345", "绑定 1234567", "我的号码是 123456", "绑定 abcdef", "你好"):
+        assert settings.try_bind(text, "form_wx", "F", "F") is None, text
+    assert settings.says_bind("绑定：１２３４５６") and not settings.says_bind("123456")
+    code = settings.new_bind_code()["code"]
+    msg = settings.try_bind(f"绑定 {(int(code) + 1) % 1000000:06d}", "x", "x", "x")
+    assert "还能试 4 次" in msg and "过期" not in msg, msg
+    api("DELETE", "/api/owners/bind")
+
+
+def test_bind_messages_end_to_end():
+    settings.set_reply_to(["*"], ["*"])
+    b = app.Brain()
+    b.limiter.wait_time = lambda: 0
+    api("DELETE", "/api/owners/bind")
+    s = deliver(b, ev("晚到的人", "绑定 123456", wxid="late_wx"))
+    assert s and s[0][2] == settings.NO_BINDING, s                # not "I have no such feature" from the model
+    s = deliver(b, ev("晚到的人", "123456", wxid="late_wx"))
+    assert s and s[0][2] != settings.NO_BINDING, s                # a bare number is just a message
+    code = settings.new_bind_code()["code"]
+    s = deliver(b, ev("全角", "绑定 " + code.translate(str.maketrans("0123456789", "０１２３４５６７８９")), wxid="fw_wx"))
+    assert s and "成功" in s[0][2] and settings.is_owner_id("fw_wx"), s   # used to raise TypeError
+    settings.remove_owner("fw_wx")
+    code = settings.new_bind_code()["code"]
+    s = deliver(b, ev("手滑", "绑定 2222223", wxid="typo_wx"))                    # 7 digits: a typo
+    assert s and s[0][2] == settings.BIND_FORMAT, s
+    assert "tries" not in settings.db.get_setting("bind", {})                     # doesn't use up a try
+    assert "没有绑定功能" in llm.SYSTEM or "不要说你没有绑定功能" in llm.SYSTEM
+    api("DELETE", "/api/owners/bind")
+
+
+def test_reminder_failure_tells_owner():
+    settings.add_owner("owner_wx", "Alice", "Alice")
+    b = app.Brain()
+    rid = db.add_reminder("已删好友", app.chat_key("已删好友"), False, "app", "已删好友", "交水费", time.time() - 1, "")
+    real = app.bridge_send
+    app.bridge_send = lambda chat, text: {"ok": False, "error": "no search result"} if chat == "已删好友" else real(chat, text)
+    SENT.clear()
+    try:
+        for _ in range(5):
+            db.set_reminder(rid, due_ts=time.time() - 1)
+            b.fire_reminder(db.get_reminder(rid))
+    finally:
+        app.bridge_send = real
+    assert db.get_reminder(rid)["status"] == "failed"
+    notes = [x for x in SENT if "交水费" in x[2]]
+    assert notes and all(x[1] != "已删好友" for x in notes) and any(x[1] == "Alice" for x in notes), SENT
+
+
+def test_renamed_friend_keeps_history():
+    settings.set_reply_to(["老王"], ["*"])
+    b = app.Brain()
+    b.limiter.wait_time = lambda: 0
+    deliver(b, ev("老王", "我对花生过敏", wxid="wang_wx"))
+    rid = db.add_reminder("老王", "老王", False, "id:wang_wx", "老王", "吃药", time.time() + 3600, "")
+    s = deliver(b, ev("王叔叔", "我对什么过敏来着", wxid="wang_wx"))      # the owner changed his remark
+    assert s and s[0][1] == "王叔叔", s                                # still in the reply list
+    texts = [it.get("text") for it in store.recent("王叔叔", 20)]
+    assert "我对花生过敏" in texts and "我对什么过敏来着" in texts, texts
+    old = next(it for it in store.recent("王叔叔", 20) if it.get("text") == "我对花生过敏")
+    assert old["sender"] == "王叔叔" and old["chat"] == "王叔叔", old      # same person, current name
+    assert all(it.get("to") in (None, "", "王叔叔") for it in store.recent("王叔叔", 20) if it["role"] == "assistant")
+    assert not store.recent("老王", 5)
+    r = db.get_reminder(rid)
+    assert (r["chat"], r["chat_key"], r["person_name"]) == ("王叔叔", "王叔叔", "王叔叔"), r
+    rt = settings.reply_to()["private"]
+    assert "王叔叔" in rt and "老王" not in rt, rt
+    deliver(b, ev("老王", "我是另一个老王", wxid="other_wx"))            # someone new under the old name
+    assert "我对花生过敏" not in [it.get("text") for it in store.recent("老王", 20)]
+    assert "我是另一个老王" not in [it.get("text") for it in store.recent("王叔叔", 20)]
+    settings.set_reply_to(["*"], ["*"])
+
+
 if __name__ == "__main__":
     names = [n for n in sorted(globals()) if n.startswith("test_")]
     only = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else None

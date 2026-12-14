@@ -736,6 +736,11 @@
         try {
           const s = await api("GET", "settings");
           if (s.owners.length > before.owners.length) stop(s.owners[s.owners.length - 1]);
+          else if (s.binding && !s.binding.active) {
+            // Voided (too many wrong codes) or expired: stop counting down.
+            clearInterval(timer); clearInterval(poll);
+            left.textContent = "这个验证码已经失效了（输错太多次或者过期了），关掉重新生成一个吧";
+          }
         } catch (e) { /* keep waiting */ }
       }, 3000);
     });

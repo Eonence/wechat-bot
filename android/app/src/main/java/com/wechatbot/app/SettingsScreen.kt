@@ -363,13 +363,19 @@ private fun BindDialog(bind: JSONObject, ownersBefore: Int, onDone: (Owner?) -> 
     val expires = (bind.optDouble("expires") * 1000).toLong()
     var left by remember { mutableLongStateOf((expires - System.currentTimeMillis()) / 1000) }
     var tick by remember { mutableIntStateOf(0) }
+    var voided by remember { mutableStateOf(false) }   // too many wrong codes (or expired) on the bot's side
     LaunchedEffect(code) {
         while (left > 0) {
             delay(1000)
             left = (expires - System.currentTimeMillis()) / 1000
             if (++tick % 3 != 0) continue
-            val owners = runCatching { BotSettings.from(app.api.get("settings")).owners }.getOrNull() ?: continue
+            val raw = runCatching { app.api.get("settings") }.getOrNull() ?: continue
+            val owners = runCatching { BotSettings.from(raw).owners }.getOrNull() ?: continue
             if (owners.size > ownersBefore) return@LaunchedEffect onDone(owners.last())
+            if (raw.optJSONObject("binding")?.optBoolean("active", true) == false) {
+                voided = true
+                return@LaunchedEffect
+            }
         }
     }
     // Closing without binding: void the code so nobody can use it later.
@@ -389,10 +395,14 @@ private fun BindDialog(bind: JSONObject, ownersBefore: Int, onDone: (Owner?) -> 
                         fontFamily = FontFamily.Monospace, letterSpacing = 2.sp)
                 }
                 Spacer(Modifier.height(12.dp))
-                Muted(if (left > 0) "还剩 ${left / 60}:${"%02d".format(left % 60)}，绑定成功后这里会自动关闭" else "验证码过期了，关掉重新生成一个吧")
+                Muted(when {
+                    voided -> "这个验证码已经失效了（输错太多次或者过期了），关掉重新生成一个吧"
+                    left > 0 -> "还剩 ${left / 60}:${"%02d".format(left % 60)}，绑定成功后这里会自动关闭"
+                    else -> "验证码过期了，关掉重新生成一个吧"
+                })
             }
         },
-        confirmButton = { TextButton(onClick = cancel) { Text(if (left > 0) "取消" else "关闭") } },
+        confirmButton = { TextButton(onClick = cancel) { Text(if (left > 0 && !voided) "取消" else "关闭") } },
     )
 }
 

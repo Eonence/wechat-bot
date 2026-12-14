@@ -563,7 +563,10 @@ class Watcher:
         self.log = log
         self.rows: dict[str, tuple] = {}      # chat key -> Session.state
         self.seen: dict[str, list[str]] = {}  # chat key -> recent message keys
-        self.senders: dict[str, dict] = {}    # avatar signature -> {"name", "id"}
+        # "<chat key>|<avatar signature>" -> {"name", "id"}. Per chat: two people can have the
+        # same avatar (the default one, or someone copying the owner's), and the 微信号 decides
+        # who is the owner.
+        self.senders: dict[str, dict] = {}
         self.me: dict = {}
         self.state = ""
         self._list_acc = None
@@ -582,7 +585,7 @@ class Watcher:
         except (OSError, ValueError):
             return
         self.seen = data.get("seen", {})
-        self.senders = {k: v for k, v in data.get("senders", {}).items() if "id" in v}
+        self.senders = {k: v for k, v in data.get("senders", {}).items() if "id" in v and "|" in k}
         self.me = data.get("me", {}) if "id" in data.get("me", {}) else {}
         self._saved_rows = {k: tuple(v) for k, v in data.get("rows", {}).items()}
 
@@ -747,8 +750,12 @@ class Watcher:
                 fresh = chat_msgs[idx + 1:]
             elif quiet_if_unknown:
                 fresh = []
+            elif unread:
+                fresh = chat_msgs[-unread:]
             else:
-                fresh = chat_msgs[-max(1, unread):]
+                # Read on the phone already, or nothing new at all: only an incoming last message
+                # can be news. Our own last reply is not (a chat we have not seen under this title).
+                fresh = [m for m in chat_msgs[-1:] if m.direction != "out"]
             fresh = fresh[-MAX_EMIT_PER_CHAT:]
             if old is not None and not resync:
                 self.seen[key] = (old + [m.key for m in fresh])[-60:]
@@ -761,7 +768,7 @@ class Watcher:
                 # cache), then rows above the screen by avatar signature.
                 incoming = [m for m in fresh if m.direction == "in"]
                 for m in sorted(incoming, key=lambda m: m.avatar_xy is None):
-                    self._resolve(m)
+                    self._resolve(m, key)
             # Bottom-up, re-locating rows each time: a transcript makes its row
             # taller and the list grows upwards, moving everything above it.
             for m in reversed(fresh):
@@ -920,17 +927,37 @@ class Watcher:
                 f.sig = f.sig or cur.sig
                 f.text = cur.text if len(cur.text) >= len(f.text) else f.text
 
-    def _resolve(self, m: Msg) -> None:
-        if m.sig and m.sig in self.senders:
-            info = self.senders[m.sig]
+    def _resolve(self, m: Msg, chat: str) -> None:
+        cache = f"{chat}|{m.sig}" if m.sig else ""
+        if cache and cache in self.senders:
+            info = self.senders[cache]
         elif m.avatar_xy:
             info = read_profile_card(*m.avatar_xy)
-            if m.sig and info.get("name"):
-                self.senders[m.sig] = info
+            if cache and info.get("name"):
+                self.senders[cache] = info
         else:
             info = {}
         m.sender = info.get("name", "")
         m.sender_id = info.get("id", "")
+
+    def _follow_rename(self, row: Session, shown: set[str]) -> bool:
+        """A new title whose row is otherwise identical to one that just vanished (same last
+        message, same time) is that chat renamed: the owner changed the remark. Carry over what
+        was read there, so nothing is read twice, and the avatars already identified."""
+        olds = [k for k, st in self.rows.items() if k not in shown and len(st) == 4 and st[0]
+                and st[0] == row.preview and st[1] == row.time]
+        if len(olds) != 1:
+            return False
+        old = olds[0]
+        self.rows[row.key] = self.rows.pop(old)
+        if old in self.seen:
+            self.seen[row.key] = self.seen.pop(old)
+        for k in [k for k in self.senders if k.startswith(old + "|")]:
+            self.senders[row.key + k[len(old):]] = self.senders.pop(k)
+        self._save()
+        self.log(f"{old!r} is now called {row.title!r}: carried over what was read there")
+        self.rows[row.key] = row.state
+        return True
 
     def run(self, interval: float = 1.0) -> None:
         self.baseline()
@@ -942,9 +969,12 @@ class Watcher:
                 self.idle(max(interval, 2.0))
                 continue
             target = None
+            shown = {r.key for r in rows}
             for r in rows:
                 prev = self.rows.get(r.key)
                 if prev == r.state:
+                    continue
+                if prev is None and self._follow_rename(r, shown):
                     continue
                 self.rows[r.key] = r.state  # set first: a failing chat must not loop
                 if r.title in NOT_CHATS or (self.only is not None and r.key not in self.only):
@@ -1010,7 +1040,7 @@ def main() -> int:
                     w_ = Watcher(lambda e: None, log=log)
                     for m in msgs:
                         if m.direction == "in":
-                            w_._resolve(m)
+                            w_._resolve(m, chat_key(title))
                     w_._save()
             out({"chat": title, "isGroup": is_group_title(title),
                  "messages": [{"kind": m.kind, "direction": m.direction, "text": m.text,
