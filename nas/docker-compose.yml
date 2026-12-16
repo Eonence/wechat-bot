@@ -85,8 +85,8 @@ services:
     restart: unless-stopped
 
   # Phone app + remote screen, tailnet only (no ports opened on the NAS):
-  #   https://__TS_HOSTNAME__.<tailnet>.ts.net               -> brain:8810 (the phone app)
-  #   https://__TS_HOSTNAME__.<tailnet>.ts.net:8443/vnc.html -> wechat:6080 (WeChat's screen)
+  #   https://__TS_HOSTNAME__.<Tailnet DNS name>               -> brain:8810 (the phone app)
+  #   https://__TS_HOSTNAME__.<Tailnet DNS name>:8443/vnc.html -> wechat:6080 (WeChat's screen)
   tailscale:
     image: tailscale/tailscale:latest
     container_name: wechat-bot-tailscale

@@ -335,9 +335,9 @@ sc("备忘设成提醒", [("owner", "帮我记一下：周六上午10点带孩�
 sc("下雨才提醒（执行）", [("owner", "我住在上海。每天早上 7 点帮我看看今天会不会下雨，要下雨才提醒我带伞，不下雨就别发"),
                        "run_task:雨"],
    lambda c: "task_content" in c and all(has(x["text"], "伞", "雨") for x in c["task_sent"]))
-sc("汇率满足条件才发（执行）", [("owner", "每天早上 9 点查一下美元兑人民币的汇率，高于 1 就把汇率发给我"), "run_task:汇率"],
+sc("汇率满足条件才发（执行）", [("owner", "每天早上 9 点查一下美元兑人民币的汇率，高于 5 就把汇率发给我"), "run_task:汇率"],
    lambda c: len(c.get("task_sent", [])) == 1 and re.search(r"\d\.\d", c["task_sent"][0]["text"]))
-sc("汇率不满足条件不发（执行）", [("owner", "每天早上 9 点查一下美元兑人民币的汇率，低于 1 才告诉我"), "run_task:汇率"],
+sc("汇率不满足条件不发（执行）", [("owner", "每天早上 9 点查一下美元兑人民币的汇率，低于 5 才告诉我"), "run_task:汇率"],
    lambda c: "task_content" in c and not c["task_sent"])
 sc("群里每晚总结（执行）", [("g_ming_noat", "周六去爬山吧，早上八点在地铁站集合", False),
                        ("g_ming_noat", "我带水和面包，谁带帐篷？", False),

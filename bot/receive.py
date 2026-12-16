@@ -551,6 +551,17 @@ def whoami() -> dict:
 
 # ---------------------------------------------------------------- watcher
 
+def mark_catchup(events: list[dict]) -> None:
+    """Messages read after a restart, from a chat that changed while we were stopped. Incoming
+    ones before the last message this account sent were answered meanwhile (on the phone, or by
+    another copy of the bot): the brain keeps them as context but does not reply to them."""
+    last_out = max((i for i, e in enumerate(events) if e["direction"] == "out"), default=-1)
+    for i, e in enumerate(events):
+        e["catchup"] = True
+        if i < last_out and e["direction"] == "in":
+            e["answered"] = True
+
+
 class Watcher:
     def __init__(self, emit, resolve_senders: bool = True, fetch_media: bool = True,
                  only: list[str] | None = None, log=lambda m: None) -> None:
@@ -563,6 +574,7 @@ class Watcher:
         self.log = log
         self.rows: dict[str, tuple] = {}      # chat key -> Session.state
         self.seen: dict[str, list[str]] = {}  # chat key -> recent message keys
+        self.catchup: set[str] = set()         # chats that changed while we were stopped
         # "<chat key>|<avatar signature>" -> {"name", "id"}. Per chat: two people can have the
         # same avatar (the default one, or someone copying the owner's), and the 微信号 decides
         # who is the owner.
@@ -686,7 +698,8 @@ class Watcher:
         # Rows saved by the previous run: anything that changed while we were
         # down shows up as a difference and gets processed by run().
         self.rows = {r.key: self._saved_rows.get(r.key, r.state) for r in rows}
-        pending = sum(1 for r in rows if self.rows[r.key] != r.state)
+        self.catchup = {r.key for r in rows if self.rows[r.key] != r.state}
+        pending = len(self.catchup)
         if not self.me:
             with wx.ui_lock():
                 self.me = whoami()
@@ -726,6 +739,8 @@ class Watcher:
             title = v.current_chat()
             key = chat_key(title)
             group = is_group_title(title)
+            catchup = key in self.catchup
+            self.catchup.discard(key)
             old = self.seen.get(key)
             history = old if old is not None else ([] if anchor == "" else None)
             msgs = read_since(v, history, log=self.log)
@@ -769,11 +784,20 @@ class Watcher:
                 incoming = [m for m in fresh if m.direction == "in"]
                 for m in sorted(incoming, key=lambda m: m.avatar_xy is None):
                     self._resolve(m, key)
+                if not group:
+                    # In a private chat every incoming message is from the same person: one
+                    # identified avatar names the rows scrolled above the screen as well.
+                    known = next((m for m in incoming if m.sender_id), None)
+                    for m in incoming:
+                        if known and not m.sender_id:
+                            m.sender, m.sender_id = known.sender, known.sender_id
             # Bottom-up, re-locating rows each time: a transcript makes its row
             # taller and the list grows upwards, moving everything above it.
             for m in reversed(fresh):
                 events.append(self._event(m, fresh, title, key, group))
             events.reverse()
+            if catchup:
+                mark_catchup(events)
         self._save()
         for e in events:
             self.emit(e)

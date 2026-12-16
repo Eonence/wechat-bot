@@ -130,8 +130,10 @@ fun BotApp() {
             BackHandler(enabled = app.stack.isNotEmpty() || app.picker != null) {
                 if (app.picker != null) app.picker = null else app.back()
             }
+            // The ready-made APK has no built-in connection: ask for it first.
+            var connected by remember { mutableStateOf(app.prefs.server.isNotBlank() && app.prefs.token.isNotBlank()) }
             Box(Modifier.fillMaxSize()) {
-                HomeScreen(app)
+                if (!connected) ConnectScreen { connected = true } else HomeScreen(app)
                 app.stack.lastOrNull()?.let { route ->
                     FullScreenBox {
                         when (route) {

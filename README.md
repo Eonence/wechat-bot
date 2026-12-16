@@ -1,90 +1,70 @@
 # WeChat Bot
 
-English · [中文](README.zh-CN.md)
+中文 · [English](README.en.md)
 
-Turns a WeChat account into an AI assistant. The official Linux WeChat client runs in Docker, and incoming messages go
-to whichever language model you set up.
+把一个微信号变成 AI 助手。官方 Linux 版微信跑在 Docker 里，收到消息就交给你配的大模型来回。
 
-What it does:
+它能干的事：
 
-- Chats and answers questions, and looks up things that change (weather, news, exchange rates, places nearby) on
-  the web, with the link it used
-- Reads pictures, PDFs, Word and Excel files
-- Sets reminders (lunar-calendar birthdays too) and scheduled tasks, like sending you the weather every morning
-- Keeps memos and expenses, and shopping lists a whole family can share in a group
-- Sums up group chats and remembers things about people
-- Answers with a voice message when you ask for one
+- 聊天、问问题。天气、新闻、汇率、附近的店这类会变的东西，它会自己上网查，最后附上网址
+- 看图片，读 PDF、Word、Excel
+- 设提醒，设定时任务，比如每天早上把天气发给你
+- 记备忘、记账，一家人在群里共用一张购物清单
+- 总结群里聊了什么，记住每个人的事
+- 你想听的时候，用语音回
 
-From your phone you can manage reminders, memos, chat history and permissions: there's an Android app, and a web app
-for iPhone.
+手机上能管提醒、备忘、聊天记录和权限：安卓可以 [下载 APP](https://github.com/Eonence/wechat-bot/releases/latest)，安卓和 iPhone 也都能用网页版。
 
-A word of warning first: automating WeChat breaks Tencent's terms of service, and accounts can get restricted.
+先说风险：自动操作微信违反腾讯的服务条款，账号有可能被限制。
 
-## Allowed use
+## 用途限制
 
-- Personal study and personal use only.
-- No commercial use.
-- No marketing, no running accounts in bulk (群控), no harassment.
-- If an account gets restricted or banned, or there's legal trouble, that's on the person running it.
+- 只供个人学习和自用。
+- 禁止商业用途。
+- 禁止用于营销、群控、骚扰。
+- 账号被限制、被封，以及由此带来的法律责任，都由使用者自己承担。
 
-## How it works
+## 原理
 
 ```
- wechat container                               brain container
- ┌──────────────────────────────┐  new messages ┌───────────────────────────────┐
- │ official Linux WeChat         │ ───────────→  │ reply or not, history, memory │
- │ reads the UI via AT-SPI       │ ←───────────  │ asks the language model       │
- │ types and clicks via xdotool  │  what to send │                               │
- └──────────────────────────────┘               └───────────────────────────────┘
-                                                    ↑ your phone, over Tailscale
+ wechat 容器                                   brain 容器
+ ┌──────────────────────────────┐   新消息    ┌────────────────────────────────┐
+ │ 官方 Linux 版微信             │ ────────→  │ 判断回不回、聊天记录、记忆、提醒 │
+ │ 用无障碍接口（AT-SPI）读界面  │ ←────────  │ 调用大模型生成回复               │
+ │ 用 xdotool 模拟键盘鼠标       │   要发的话  │                                │
+ └──────────────────────────────┘            └────────────────────────────────┘
+                                                  ↑ 手机经 Tailscale 连进来
 ```
 
-No code injection and no changes to WeChat's files. It reads what's on the screen and drives the keyboard and mouse.
+没有注入代码，也没改微信的文件。它就是读屏幕上的界面，再模拟键盘鼠标去点、去打字。
 
-## Language models
+## 大模型
 
-Two API formats work:
+支持两种接口格式：
 
-- `openai` (`/chat/completions`): almost every provider has it, and so do most local model servers.
-- `anthropic` (`/v1/messages`).
+- `openai` 格式（`/chat/completions`）：大部分大模型服务都有，本地跑的模型也大多兼容。
+- `anthropic` 格式（`/v1/messages`）。
 
-Put the base URL, API key and model name in `.env`. The model needs tool calling (function calling) for reminders and
-memos, and vision if you want it to look at pictures. See [Configuration](docs/en/configuration.md#language-model).
+在 `.env` 里填接口地址、API key 和模型名。模型得支持工具调用（function calling），不然设不了提醒和备忘；
+想让它看图，就要用能看图的模型。详见 [配置](docs/zh-CN/configuration.md#大模型)。
 
-## Quick start
+## 部署
 
-You need an x86_64 machine that runs Docker (a Linux server, a NAS, or a computer with Docker Desktop; 4 GB of RAM or
-more), a spare WeChat account and an API key for a language model.
+要一台能跑 Docker 的 x86_64 机器（普通的 Intel / AMD 处理器：Linux 服务器、NAS、装了 Docker Desktop 的电脑都行，内存 4 GB 以上），
+一个微信小号，还有一个大模型的 API key。按 [部署](docs/zh-CN/installation.md) 一步步做就行。
 
-```sh
-git clone https://github.com/Eonence/wechat-bot.git
-cd wechat-bot
-sh scripts/setup.sh          # Windows: powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
-# edit .env: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, and check BOT_TZ
-docker compose up -d --build
-```
+## 文档
 
-Once it's up, open WeChat's remote screen and scan the QR code with the bot account's phone. A NAS you only manage
-through a web page (Synology, say) works too; the full steps are in [Deployment](docs/en/installation.md).
+- [部署](docs/zh-CN/installation.md)：服务器、NAS（有群晖的详细步骤）、电脑
+- [配置](docs/zh-CN/configuration.md)：大模型、语音、回复谁、权限、说话风格
+- [使用说明](docs/zh-CN/usage.md)：都能让它干什么
+- [手机 APP 和网页版](docs/zh-CN/phone-app.md)：下载安卓 APP，或者用网页版
+- [安全与隐私](docs/zh-CN/security.md)：数据存在哪、发给了谁，谁能连进来
+- [开发](docs/zh-CN/development.md)：内部原理、测试、参与开发
+- [常见问题](docs/zh-CN/troubleshooting.md)
+- [更新记录](CHANGELOG.md)：每个版本改了什么
 
-## Docs
+## 费用
 
-- [Deployment](docs/en/installation.md): servers, NAS (Synology step by step), computers
-- [Configuration](docs/en/configuration.md): model, voice, who it answers, permissions, speaking style
-- [Usage](docs/en/usage.md): what you can ask it
-- [Phone app](docs/en/phone-app.md): the Android app and the iPhone web app
-- [Security and privacy](docs/en/security.md): where data is kept and sent, who can connect
-- [Development](docs/en/development.md): internals, tests, contributing
-- [Troubleshooting](docs/en/troubleshooting.md)
-- [Changelog](CHANGELOG.md): what changed in each version
-
-## Cost
-
-You pay the model provider; a small model is plenty for everyday chat.
-For voice, [breezeblue.ai](https://breezeblue.ai) gives you credits for checking in each day, which is about enough
-for one person.
-
-## License
-
-[MIT](LICENSE), plus the use restrictions above (at the end of LICENSE).
-WeChat itself is downloaded from Tencent when the image is built; it isn't in this repository.
+大模型按你用的那家收费，平时聊天用个小点的模型就够了。
+语音可以用 [breezeblue.ai](https://breezeblue.ai)，每天签到能领积分，自己用基本够。

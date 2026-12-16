@@ -658,7 +658,10 @@
         el("div", { class: "panel" },
           s.owners.length ? null : el("div", { class: "muted", style: { padding: "16px" } }, `还没有主人。点下面的按钮，用你的微信给${S.bot}发验证码就行。`),
           s.owners.map((o) => el("div", { class: "row" }, avatar(o.name || o.wxid, 42, false, true),
-            el("div", { class: "main" }, el("div", { class: "title" }, o.name || o.wxid), el("div", { class: "muted small" }, "微信号 " + o.wxid)),
+            el("div", { class: "main" }, el("div", { class: "title" }, o.name || o.wxid, o.admin && s.owners.length > 1 ? el("span", { class: "tag mint", style: { marginLeft: "6px" } }, "管理员") : null),
+              el("div", { class: "muted small" }, "微信号 " + o.wxid + (o.admin && !o.chat ? `（还没私聊过${S.bot}，通知先发到「${s.ownerChat}」）` : ""))),
+            o.admin || s.owners.length < 2 ? null : el("button", { class: "btn text", onclick: () =>
+              run(async () => { await api("POST", "owners/admin", { wxid: o.wxid }); toast("以后系统通知发给" + (o.name || o.wxid)); refreshTab(); }) }, "设为管理员"),
             el("button", { class: "iconbtn", "aria-label": "移除", onclick: async () => {
               if (await confirmBox("移除这个主人？", `${o.name}（微信号 ${o.wxid}）以后就和其他人一样，受限制。`, "移除"))
                 await run(async () => { await api("DELETE", "owners/" + encodeURIComponent(o.wxid)); toast("已移除"); refreshTab(); });
@@ -671,7 +674,8 @@
               const name = await promptBox("名字", "可不填") || "";
               await run(async () => { await api("POST", "owners", { wxid, name }); toast("已添加"); refreshTab(); });
             } }, "手动填微信号"))),
-        el("div", { class: "muted small", style: { padding: "4px 22px" } }, "主人按微信号认，别人改昵称、备注都冒充不了。主人什么都能用，不受下面的限制。"),
+        el("div", { class: "muted small", style: { padding: "4px 22px" } }, "主人按微信号认，别人改昵称、备注都冒充不了。主人什么都能用，不受下面的限制。"
+          + (s.owners.length > 1 ? "系统通知（比如提醒没发出去）只发给管理员。" : "")),
         el("div", { class: "section" }, `${S.bot}回复谁`),
         el("div", { class: "panel" },
           replyScope("好友私聊", "所有好友都回复", s.replyTo.private, (all) => putReply(all ? ["*"] : [], s.replyTo.groups),

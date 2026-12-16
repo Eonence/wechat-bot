@@ -1,8 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// -PpublicBuild=true: the ready-made APK attached to each GitHub release. No server, no token and no
+// android/custom inside; signed with the key in android/signing (made by android/build.* -Public), so
+// every version installs over the last one.
+val publicBuild = project.findProperty("publicBuild")?.toString() == "true"
 
 android {
     namespace = "com.wechatbot.app"
@@ -27,19 +34,32 @@ android {
         buildConfigField("String", "SERVER_URL", quoted("appServer"))
         buildConfigField("String", "APP_TOKEN", quoted("appToken"))
         // Plain-HTTP servers only for local emulator tests (-PallowCleartext=true); never in the real app.
-        manifestPlaceholders["cleartext"] = (project.findProperty("allowCleartext") ?: "false").toString()
+        val cleartext = (project.findProperty("allowCleartext") ?: "false").toString()
+        manifestPlaceholders["cleartext"] = cleartext
+        buildConfigField("boolean", "ALLOW_CLEARTEXT", (cleartext == "true").toString())
     }
 
     // Your own name / icon without touching the repository: put files in android/custom/res
     // (e.g. values/strings.xml with app_name and bot_name, drawable-nodpi/ic_launcher_avatar.png).
     // They override src/main/res in release builds; android/custom is git-ignored.
-    sourceSets.getByName("release").res.srcDir("../custom/res")
+    if (!publicBuild) sourceSets.getByName("release").res.srcDir("../custom/res")
+
+    signingConfigs {
+        if (publicBuild) create("public") {
+            val p = Properties()
+            rootProject.file("signing/release.properties").inputStream().use { p.load(it) }
+            storeFile = rootProject.file("signing/" + p.getProperty("storeFile"))
+            storePassword = p.getProperty("password")
+            keyAlias = p.getProperty("alias")
+            keyPassword = p.getProperty("password")
+        }
+    }
 
     buildTypes {
         release {
             isMinifyEnabled = false
             // Personal app: the release build is signed with the debug key so it installs directly.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (publicBuild) "public" else "debug")
         }
     }
     compileOptions {

@@ -1,6 +1,6 @@
 # 常见问题
 
-[English](../en/troubleshooting.md) · 中文
+中文 · [English](../en/troubleshooting.md)
 
 大部分问题看日志就知道原因：
 
@@ -28,7 +28,11 @@ docker exec wechat-bot tail -n 50 /home/wechat/logs/bridge.log
 
 **远程画面打不开**
 本机是 <http://localhost:6080/vnc.html>，只有跑 Docker 的那台机器能打开。别的设备要么用 Tailscale 的
-`https://<TS_HOSTNAME>.<tailnet>.ts.net:8443/vnc.html`，要么在 `.env` 里设 `VNC_BIND=0.0.0.0` 后打开 `http://<机器的IP>:6080/vnc.html`。
+`https://<TS_HOSTNAME>.<Tailnet DNS name>:8443/vnc.html`（[这个地址怎么查](installation.md#tailscale-地址怎么查)），
+要么在 `.env` 里设 `VNC_BIND=0.0.0.0` 后打开 `http://<机器的IP>:6080/vnc.html`。
+
+**点了「登录」，手机一直收不到确认**
+在远程画面里点「取消」，它会换成二维码，用机器人的手机微信「扫一扫」扫码登录。
 
 **每次重启都要在手机上确认登录**
 微信客户端本来就这样，和设备信息无关。尽量少重启 `wechat-bot` 这个容器。
@@ -47,7 +51,7 @@ docker exec wechat-bot tail -n 50 /home/wechat/logs/bridge.log
 - 有 `model error`：后面会写原因。常见的是 API key 不对、余额不够、模型名或接口地址写错、网络不通（需要代理就设 `LLM_PROXY`）。
 
 **完全没收到消息**
-- `WX_WATCH_CHATS` 里没有那个会话。
+- 那个会话不在手机上设的回复名单里，也不在 `WX_WATCH_CHATS` 里。回复范围不是「全部」时，名单外的会话机器人不会去读。
 - bridge 日志里的状态不是 `main`，说明微信没登录或者被锁住了。
 
 **说设好了提醒，其实没设**
@@ -70,13 +74,13 @@ openai 格式要配搜索：`.env` 里加 `COMPOSE_PROFILES=search` 和 `SEARCH_
 **显示连不上**
 - 手机上的 Tailscale 开着吗？`wechat-bot-tailscale` 容器在跑吗？
 - 没填 `TS_AUTHKEY` 的话，看 `docker logs wechat-bot-tailscale` 里有没有登录链接要批准。
-- 编译时电脑没装 Tailscale，APK 里就没有服务器地址，在「设置 → 手动修改连接」里填上。
+- APP 里的地址对不对？在「设置 → 手动修改连接」里看一下，地址要以 `https://` 开头。
 
 **新版 APK 装不上，说签名冲突**
-Docker 卷 `android-debug-key` 被删了，签名变了，只能先卸载旧版再装。
+手机上装的旧 APP 签名和新的不一样（比如以前是自己编译的）。先卸载旧的再装，然后重新填一次地址和口令。
 
 **说口令不对**
-`.env` 里的 `APP_TOKEN` 改过了。重新编译 APK，或者在「设置 → 手动修改连接」里填新口令。网页版重新登录一次就行。
+`.env` 里的 `APP_TOKEN` 改过了。APP 在「设置 → 手动修改连接」里填新口令，网页版用新链接重新登录一次就行。
 
 ## 语音
 

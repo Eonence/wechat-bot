@@ -1,6 +1,6 @@
 # 开发
 
-[English](../en/development.md) · 中文
+中文 · [English](../en/development.md)
 
 ## 工作原理
 
@@ -125,8 +125,13 @@ powershell -ExecutionPolicy Bypass -File tests\run-sim.ps1            # Linux/ma
 发新版本：
 
 1. 改 `brain/VERSION`。修 bug 加第三位，加功能加第二位，改动大到旧设置不能直接用时加第一位。
-2. 在 `CHANGELOG.md` 和 `CHANGELOG.zh-CN.md` 最上面写这一版改了什么。
+2. 在 `CHANGELOG.md`（中文）和 `CHANGELOG.en.md`（英文）最上面写这一版改了什么。
 3. 提交后打标签：`git tag v1.0.1`，再 `git push --tags`。
+4. 编译给大家下载的 APK：`powershell -ExecutionPolicy Bypass -File android\build.ps1 -Public`（Linux / macOS：`sh android/build.sh --public`），
+   在 GitHub 上给这个标签建一个 Release，把生成的 `wechat-bot-<版本号>.apk` 传上去。
+   第一次会在 `android/signing/` 生成签名密钥，一定要备份：以后每个版本都要用它签名，大家才能直接覆盖安装。
+
+不加 `-Public` 编译的 APK 会把 `.env` 里的服务器地址和 `APP_TOKEN` 写进去，装好就能连上，适合只给自己用。
 
 ## 贡献
 

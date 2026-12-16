@@ -51,10 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -149,12 +149,27 @@ fun SettingsScreen() {
                                 Modifier.padding(16.dp))
                             st.owners.forEachIndexed { i, o ->
                                 if (i > 0) HorizontalDivider(Modifier.padding(start = 70.dp), color = Line)
+                                val several = st.owners.size > 1
                                 ListRow(
-                                    title = o.name.ifBlank { o.wxid }, subtitle = "微信号 ${o.wxid}",
+                                    title = o.name.ifBlank { o.wxid },
+                                    subtitle = "微信号 ${o.wxid}" + if (o.admin && o.chat.isBlank())
+                                        "（还没私聊过${botName()}，通知先发到「${st.ownerChat}」）" else "",
                                     leading = { LetterAvatar(o.name.ifBlank { o.wxid }, 42.dp, highlight = true) },
+                                    titleExtra = if (o.admin && several) {
+                                        { Tag("管理员", MintSoft, Color(0xFF237A6B)) }
+                                    } else null,
                                     trailing = {
-                                        IconButton(onClick = { removing = o }) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "移除", tint = InkSoft)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (several && !o.admin) TextButton(onClick = {
+                                                app.run {
+                                                    app.api.post("owners/admin", JSONObject().put("wxid", o.wxid))
+                                                    app.say("以后系统通知发给${o.name.ifBlank { o.wxid }}")
+                                                    reload++
+                                                }
+                                            }) { Text("设为管理员") }
+                                            IconButton(onClick = { removing = o }) {
+                                                Icon(Icons.Filled.Delete, contentDescription = "移除", tint = InkSoft)
+                                            }
                                         }
                                     },
                                 )
@@ -171,7 +186,8 @@ fun SettingsScreen() {
                                 TextButton(onClick = { manualOwner = true }) { Text("手动填微信号") }
                             }
                         }
-                        Muted("主人按微信号认，别人改昵称、备注都冒充不了。主人什么都能用，不受下面的限制。",
+                        Muted("主人按微信号认，别人改昵称、备注都冒充不了。主人什么都能用，不受下面的限制。" +
+                            if (st.owners.size > 1) "系统通知（比如提醒没发出去）只发给管理员。" else "",
                             Modifier.padding(horizontal = 22.dp, vertical = 4.dp))
                     }
 
@@ -408,24 +424,10 @@ private fun BindDialog(bind: JSONObject, ownersBefore: Int, onDone: (Owner?) -> 
 
 @Composable
 private fun ConnectionEditor(onSaved: () -> Unit) {
-    val app = LocalApp.current
-    var server by remember { mutableStateOf(app.prefs.server) }
-    var token by remember { mutableStateOf(app.prefs.token) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Muted("一般不用改：地址和口令在编译 APP 时已经写好。")
-        OutlinedTextField(server, { server = it }, singleLine = true, label = { Text("服务器地址") },
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-        OutlinedTextField(token, { token = it }, singleLine = true, label = { Text("访问口令") },
-            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-        Row(Modifier.padding(vertical = 8.dp)) {
-            FilledTonalButton(onClick = {
-                app.prefs.server = server; app.prefs.token = token; app.say("已保存，正在连接…"); onSaved()
-            }) { Text("保存并连接") }
-            Spacer(Modifier.width(8.dp))
-            TextButton(onClick = {
-                app.prefs.reset(); server = app.prefs.server; token = app.prefs.token
-                app.say("已恢复内置的连接设置"); onSaved()
-            }) { Text("恢复内置设置") }
-        }
+        Muted(if (Prefs.DEFAULT_SERVER.isNotBlank()) "一般不用改：地址和口令在编译 APP 时已经写好。" else CONNECT_HINT,
+            Modifier.padding(bottom = 6.dp))
+        ConnectionForm(firstRun = false, onSaved = onSaved)
+        Spacer(Modifier.height(8.dp))
     }
 }

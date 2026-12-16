@@ -21,7 +21,7 @@ if [ -z "$server" ] && command -v tailscale >/dev/null 2>&1; then
     suffix="$(tailscale status --json 2>/dev/null | sed -n 's/.*"MagicDNSSuffix"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
     [ -n "$suffix" ] && server="https://$ts_name.$suffix"
 fi
-[ -n "$server" ] || { echo "can't find the bot's Tailscale address (is wechat-bot-tailscale running?): run APP_SERVER=https://<TS_HOSTNAME>.<tailnet>.ts.net sh scripts/web-link.sh" >&2; exit 1; }
+[ -n "$server" ] || { echo "can't find the bot's Tailscale address (is wechat-bot-tailscale running?): run APP_SERVER=https://<TS_HOSTNAME>.<Tailnet DNS name> sh scripts/web-link.sh" >&2; exit 1; }
 printf '\n  Open this on your phone (Safari on iPhone), then Share -> Add to Home Screen:\n'
 printf '  在手机上打开（iPhone 用 Safari），再点 分享 → 添加到主屏幕：\n\n      %s/#token=%s\n\n' "${server%/}" "$token"
 printf '  The link contains your access code: send it only to yourself. 链接里有访问口令，只发给自己。\n'

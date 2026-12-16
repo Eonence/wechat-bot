@@ -1,6 +1,6 @@
 # Security and privacy
 
-English · [中文](../zh-CN/security.md)
+[中文](../zh-CN/security.md) · English
 
 ## The risks, up front
 
@@ -21,23 +21,25 @@ English · [中文](../zh-CN/security.md)
 - Shopping and local questions only read public pages; nothing about you is sent. Some store catalogs differ by area,
   so those look-ups include the neighborhood or postal code.
 - Text to be spoken (only with voice on): the speech service you set up.
-- The phone app and web app: end-to-end encrypted by Tailscale, and only inside your own tailnet.
+- The phone app and web app: end-to-end encrypted by Tailscale, and only inside your own Tailscale network.
 
-Every message in a watched chat is stored on your machine as context, not only the ones the bot answers. Keep chats out
-of `WX_WATCH_CHATS` if they shouldn't be read.
+Every message in a chat the bot reads is stored on your machine as context, not only the ones the bot answers. For a
+chat that shouldn't be read: leave 所有好友都回复 / 所有群都回复 (answer everyone) off in the phone app's Settings → 回复谁,
+and keep the chat off the reply lists and `WX_WATCH_CHATS`.
 
 ## Who can connect
 
 | Port | Reachable by |
 | --- | --- |
-| bridge `:8700`, brain `:8800` | Only inside the Docker network; not published on the host |
+| The WeChat side (bridge) `:8700`, the brain `:8800` | Only inside the Docker network; not published on the host |
 | Phone API and web app `:8810` | `127.0.0.1` on the host by default; phones come in through Tailscale. `APP_BIND=0.0.0.0` opens it to the local network |
 | WeChat's remote screen `:6080` | `127.0.0.1` by default, with `VNC_PASSWORD`; `:8443` through Tailscale. `VNC_BIND=0.0.0.0` opens it to the local network |
 | SearXNG | Only inside the Docker network |
 
-All three HTTP interfaces need a token (`BRIDGE_TOKEN` or `APP_TOKEN`), compared in constant time. The only thing served
-without one is the web app's handful of static files (a fixed list, no data in them). They carry a strict
-Content-Security-Policy, and every message on the page is shown as plain text. The web app keeps `APP_TOKEN` in the
+All three interfaces need a token (`BRIDGE_TOKEN` or `APP_TOKEN`), compared in a way that can't be guessed by timing. The only thing served
+without one is the web app's handful of static files (a fixed list, no data in them). The web app loads
+nothing from elsewhere (a strict Content-Security-Policy), and every message on the page is shown as plain text, so
+code hidden in a message never runs. The web app keeps `APP_TOKEN` in the
 browser. The part of a `#token=` link after `#` never reaches the server, but look after the link like a password
 anyway.
 
@@ -61,19 +63,19 @@ anyway.
 
 ## Containers
 
-- The brain container drops every Linux capability (`cap_drop: ALL`, `no-new-privileges`) and runs as an ordinary user;
-  WeChat doesn't run as root either.
+- The brain container has no system privileges (`cap_drop: ALL`, `no-new-privileges`) and runs as an ordinary user;
+  WeChat doesn't run as the administrator (root) either.
 - API keys and tokens never show up in the logs.
 
 ## Things to keep safe
 
 - `.env`: the API key and every token.
 - `nas-bundle/`: packed settings and data.
-- Built APKs: they contain `APP_TOKEN`.
+- The web app's login link: it contains `APP_TOKEN`.
 - The Docker volumes `wechat-home` and `brain-data`: the WeChat login and all chat data.
 
-If something leaked: replace the value in `.env` (a new `APP_TOKEN` means rebuilding the APK) and run
-`docker compose up -d`; revoke the API key with your provider and make a new one.
+If something leaked: replace the value in `.env` and run `docker compose up -d` (after a new `APP_TOKEN`, enter the new
+code in the APK and the web app); revoke the API key with your provider and make a new one.
 
 ## Reporting a security problem
 

@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 nas-bundle/
+# signing key of the ready-made APK (android/build.* -Public): back it up, never share it
+android/signing/
 # your own app name / icon (see docs: android/custom/res)
 android/custom/
 # your own persona files; only the example is shared

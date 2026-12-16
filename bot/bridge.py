@@ -106,7 +106,7 @@ class Bridge(Watcher):
         ev.setdefault("id", uuid.uuid4().hex)
         if ev.get("event") == "message" and ev.get("direction") == "out":
             ev["fromBot"] = self._claim_sent(ev.get("chatKey", ""), ev.get("raw", ""))
-        brief = {k: ev.get(k) for k in ("event", "state", "chat", "direction", "sender", "type", "fromBot")
+        brief = {k: ev.get(k) for k in ("event", "state", "chat", "direction", "sender", "type", "fromBot", "catchup", "answered")
                  if ev.get(k) not in (None, "")}
         log(f"event {json.dumps(brief, ensure_ascii=False)}")
         try:

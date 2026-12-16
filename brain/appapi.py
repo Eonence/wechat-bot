@@ -1,7 +1,7 @@
 """JSON API for the phone apps, plus the web app (brain/web/) for iPhone and any browser.
 
 Served on $APP_PORT (8810); the phone reaches it through the tailscale container
-(https://<TS_HOSTNAME>.<tailnet>.ts.net -> brain:8810, see docker-compose.yml).
+(https://<TS_HOSTNAME>.<Tailnet DNS name> -> brain:8810, see docker-compose.yml).
 Every call needs `Authorization: Bearer $APP_TOKEN`. Path segments are URL-encoded
 (person keys look like "id:wxid_abc", chat keys can be Chinese).
 
@@ -24,6 +24,7 @@ Every call needs `Authorization: Bearer $APP_TOKEN`. Path segments are URL-encod
     POST   /api/owners/bind                  one-time code; the new owner sends "绑定 <code>" to the bot
     DELETE /api/owners/bind                  void the code (the phone closed the dialog)
     POST   /api/owners                       {wxid, name?} add an owner by hand
+    POST   /api/owners/admin                 {wxid} the owner who gets system notices
     DELETE /api/owners/<wxid>
 """
 
@@ -263,7 +264,7 @@ def api(method: str, path: str, query: dict, body: dict) -> dict:
     if res == "status" and method == "GET":
         return {"version": version.VERSION, "model": llm.MODEL, "tz": tools.TZ.key, "voice": voice.enabled(),
                 "voiceCreditsToday": round(voice.used_today()), "voiceDailyCredits": int(voice.DAILY_CHARS),
-                "pendingReminders": len(db.pending_reminders()), "owners": settings.owners(),
+                "pendingReminders": len(db.pending_reminders()), "owners": settings.owners_view(),
                 "botName": llm.BOT_NAME or "机器人"}
 
     if res == "reminders":
@@ -387,7 +388,7 @@ def api(method: str, path: str, query: dict, body: dict) -> dict:
     if res == "settings":
         if method == "GET":
             b = db.get_setting("bind", {})
-            return {"owners": settings.owners(), "replyTo": settings.reply_to(), "limits": settings.limits(),
+            return {"owners": settings.owners_view(), "replyTo": settings.reply_to(), "limits": settings.limits(),
                     "ownerChat": settings.OWNER_CHAT,
                     "binding": {"active": settings.binding_active(), "expires": b.get("expires", 0)}}
         if method == "PUT":
@@ -404,16 +405,20 @@ def api(method: str, path: str, query: dict, body: dict) -> dict:
         if method == "DELETE" and arg == "bind":
             db.set_setting("bind", {})
             return {"ok": True}
+        if method == "POST" and arg == "admin":
+            if not settings.set_admin((body.get("wxid") or "").strip()):
+                raise ApiError(404, "没有这个主人")
+            return {"ok": True, "owners": settings.owners_view()}
         if method == "POST" and arg is None:
             wxid = (body.get("wxid") or "").strip()
             if not wxid:
                 raise ApiError(400, "要填微信号")
             settings.add_owner(wxid, body.get("name", ""), body.get("chat", ""))
-            return {"ok": True, "owners": settings.owners()}
+            return {"ok": True, "owners": settings.owners_view()}
         if method == "DELETE" and arg:
             if not settings.remove_owner(arg):
                 raise ApiError(404, "没有这个主人")
-            return {"ok": True, "owners": settings.owners()}
+            return {"ok": True, "owners": settings.owners_view()}
 
     raise ApiError(404, "没有这个接口")
 

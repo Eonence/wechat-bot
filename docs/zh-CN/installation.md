@@ -1,6 +1,6 @@
 # 部署
 
-[English](../en/installation.md) · 中文
+中文 · [English](../en/installation.md)
 
 部署一共三步，第二步按你的机器**挑一种**做就行，另外两种不用看：
 
@@ -15,6 +15,8 @@
 | Linux 服务器、能 SSH 登录的 NAS、装了 Docker Desktop 的电脑 | [方式一：命令行](#方式一-命令行) |
 | 只能在网页里管理的 NAS（群晖、极空间、绿联、飞牛、威联通……），Docker 能构建镜像 | [方式二：NAS 的 Docker 页面](#方式二-nas-的-docker-页面) |
 | NAS 的 Docker 不能构建镜像 | [方式三：电脑上构建，NAS 上导入](#方式三-电脑上构建nas-上导入) |
+
+「构建镜像」就是 Docker 按项目里的说明，自己把微信和机器人程序装好。不确定你的 NAS 能不能做，先试方式二，报错了再换方式三。
 
 装好以后怎么更新、停止、搬到别的机器，看最后的 [以后用得上](#以后用得上)。
 
@@ -133,7 +135,7 @@ NAS 的 Docker 应用只要有「项目」或「Compose」功能，并且能构�
 4. 第一次会在 NAS 上构建镜像，日志窗口要跑一阵子，最后出现 `Exit Code: 0` 就好了。
    项目 → `wechat-bot` → 容器里能看到 `wechat-bot`、`wechat-bot-brain`、`wechat-bot-tailscale` 在运行。
 
-日志里出现 `Permission denied` 的话，是群晖的文件夹权限挡住了容器里的程序（它们用 uid 1000 运行）。
+日志里出现 `Permission denied` 的话，是群晖的文件夹权限挡住了容器里的程序（它们用编号为 1000 的普通用户运行）。
 在 控制面板 → 终端机和 SNMP 里临时打开 SSH，用管理员账号登录后运行
 `sudo chown -R 1000:1000 /volume1/docker/wechat-bot/bot /volume1/docker/wechat-bot/brain`，再重启项目。用完可以把 SSH 关掉。
 
@@ -173,16 +175,26 @@ NAS 自己不能构建镜像时，就在一台装了 Docker 的电脑上构建�
 
 ### 1. 登录微信
 
-机器人的微信在容器里运行，要在浏览器里看它的画面来登录（noVNC）：
+机器人的微信在容器里运行，要在浏览器里打开它的远程画面来登录：
 
-- 就在跑机器人的这台电脑上：打开 <http://localhost:6080/vnc.html>
-- 在局域网里的另一台设备上（比如 NAS 的情况）：在 `.env` 里设 `VNC_BIND=0.0.0.0`，重启后打开 `http://<机器的IP>:6080/vnc.html`
-- 用了 Tailscale：任何连着 tailnet 的设备打开 `https://<TS_HOSTNAME>.<你的tailnet>.ts.net:8443/vnc.html`
+- 就在跑机器人的这台电脑上：<http://localhost:6080/vnc.html>
+- 局域网里的另一台设备（比如机器人装在 NAS 上）：在 `.env` 里设 `VNC_BIND=0.0.0.0`，重启后打开 `http://<机器的IP>:6080/vnc.html`
+- 用了 Tailscale：`https://<TS_HOSTNAME>.<Tailnet DNS name>:8443/vnc.html`，见下面的 [Tailscale 地址怎么查](#tailscale-地址怎么查)
 
-点 Connect，密码是 `.env` 里的 `VNC_PASSWORD`，然后用**机器人那个微信号**的手机扫二维码、确认登录。
+点 Connect，输入 `.env` 里的 `VNC_PASSWORD`，用**机器人那个微信号**的手机扫码登录。
 
-登录状态存在 Docker 卷里，重建容器也不用重新扫码。不过微信每次重启都要在手机上点一下确认
-（在远程画面里点「登录」，再去手机上确认）。新登录的设备看不到以前的聊天记录，这是微信自己的规定。
+登录状态会一直保存，重建容器也不用重新扫码。不过微信每次重启，都要在机器人的手机上确认一次。
+新登录的设备看不到以前的聊天记录，这是微信自己的规定。
+
+#### Tailscale 地址怎么查
+
+地址由两部分组成，比如 `https://wechat-bot.tail1234.ts.net`：
+
+- `wechat-bot`：机器名，就是 `.env` 里的 `TS_HOSTNAME`（默认 `wechat-bot`）。
+- `tail1234.ts.net`：你的 Tailnet DNS name。登录 Tailscale 网页后台，打开 DNS 页面（<https://login.tailscale.com/admin/dns>），
+  「Tailnet DNS name」那一栏就是它。
+
+远程画面在这个地址后面加 `:8443/vnc.html`；手机 APP 和网页版直接用这个地址。
 
 ### 2. 把自己设为主人
 
@@ -207,7 +219,7 @@ NAS 自己不能构建镜像时，就在一台装了 Docker 的电脑上构建�
 
 ### 更新
 
-先看看 [更新记录](../../CHANGELOG.zh-CN.md) 这次改了什么。装的是哪个版本，在手机 APP 或网页版的「设置 → 关于」里能看到。
+先看看 [更新记录](../../CHANGELOG.md) 这次改了什么。装的是哪个版本，在手机 APP 或网页版的「设置 → 关于」里能看到。
 
 | 你用的方式 | 怎么更新 |
 | --- | --- |

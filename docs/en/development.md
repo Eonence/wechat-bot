@@ -1,6 +1,6 @@
 # Development
 
-English · [中文](../zh-CN/development.md)
+[中文](../zh-CN/development.md) · English
 
 ## How it works
 
@@ -133,8 +133,15 @@ The whole project has one version, in `brain/VERSION` (e.g. `1.0.0`). The brain 
 To release:
 
 1. Change `brain/VERSION`: the third number for fixes, the second for new features, the first when old settings stop working as they are.
-2. Say what changed at the top of `CHANGELOG.md` and `CHANGELOG.zh-CN.md`.
+2. Say what changed at the top of `CHANGELOG.md` (Chinese) and `CHANGELOG.en.md` (English).
 3. Commit, then tag: `git tag v1.0.1` and `git push --tags`.
+4. Build the APK people download: `powershell -ExecutionPolicy Bypass -File android\build.ps1 -Public` (Linux / macOS:
+   `sh android/build.sh --public`), create a GitHub Release for the tag and attach `wechat-bot-<version>.apk`.
+   The first run creates a signing key in `android/signing/`. Back it up: every later version must be signed with it,
+   or it won't install over the previous one.
+
+Without `-Public`, the APK has the server address and `APP_TOKEN` from `.env` built in, so it connects right after
+installing; that one is for your own phone only.
 
 ## Contributing
 

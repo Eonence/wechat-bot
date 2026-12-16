@@ -1,6 +1,6 @@
 # Deployment
 
-English · [中文](../zh-CN/installation.md)
+[中文](../zh-CN/installation.md) · English
 
 Deployment takes three steps. For step 2, **pick one** of the three ways that fits your machine and skip the others:
 
@@ -15,6 +15,9 @@ Which way for step 2:
 | A Linux server, a NAS you can SSH into, a computer with Docker Desktop | [Way 1: command line](#way-1-command-line) |
 | A NAS you manage through a web page (Synology, ZSpace, UGREEN, fnOS, QNAP…) whose Docker can build images | [Way 2: the NAS's Docker page](#way-2-the-nass-docker-page) |
 | A NAS whose Docker can't build images | [Way 3: build on a computer, import on the NAS](#way-3-build-on-a-computer-import-on-the-nas) |
+
+"Building images" means Docker installs WeChat and the bot itself from the project's files. Not sure whether your NAS
+can? Try way 2 first and switch to way 3 if it fails.
 
 Updating, stopping and moving to another machine later are under [Later on](#later-on) at the end.
 
@@ -139,7 +142,7 @@ Steps:
    `wechat-bot` → Container you'll see `wechat-bot`, `wechat-bot-brain` and `wechat-bot-tailscale` running.
 
 If a log says `Permission denied`, Synology's folder permissions are blocking the programs in the containers (they run
-as uid 1000). Turn on SSH for a moment under Control Panel → Terminal & SNMP, log in with an administrator account and
+as an ordinary user with the number 1000). Turn on SSH for a moment under Control Panel → Terminal & SNMP, log in with an administrator account and
 run `sudo chown -R 1000:1000 /volume1/docker/wechat-bot/bot /volume1/docker/wechat-bot/brain`, then restart the
 project. You can switch SSH off again afterwards.
 
@@ -182,17 +185,26 @@ Go on to [step 3](#step-3-log-in-to-wechat-and-make-yourself-the-owner).
 
 ### 1. Log in to WeChat
 
-WeChat runs inside a container, so you log in by looking at its screen in a browser (noVNC):
+WeChat runs inside a container, so you log in through its remote screen in a browser:
 
 - On the machine running the bot: <http://localhost:6080/vnc.html>
-- From another device on your network (the usual case with a NAS): set `VNC_BIND=0.0.0.0` in `.env`, restart, then open `http://<machine-ip>:6080/vnc.html`
-- With Tailscale, from any device in your tailnet: `https://<TS_HOSTNAME>.<your-tailnet>.ts.net:8443/vnc.html`
+- From another device on your local network (e.g. the bot is on a NAS): set `VNC_BIND=0.0.0.0` in `.env`, restart, then open `http://<machine-ip>:6080/vnc.html`
+- With Tailscale: `https://<TS_HOSTNAME>.<Tailnet DNS name>:8443/vnc.html` (see [Finding your Tailscale address](#finding-your-tailscale-address) below)
 
 Click Connect, enter `VNC_PASSWORD` from `.env`, and scan the QR code with the phone of the **bot's** WeChat account.
 
-The login is kept in a Docker volume, so rebuilding the containers doesn't mean scanning again. WeChat does ask for a
-tap on the phone every time it restarts (click 登录 on the remote screen, then confirm on the phone). A newly logged-in
-device doesn't get your old chat history; that's WeChat's rule.
+The login is kept, so rebuilding the containers doesn't mean scanning again. WeChat does ask for a confirmation on the
+bot's phone every time it restarts. A newly logged-in device doesn't get your old chat history; that's WeChat's rule.
+
+#### Finding your Tailscale address
+
+The address has two parts, for example `https://wechat-bot.tail1234.ts.net`:
+
+- `wechat-bot`: the machine name, which is `TS_HOSTNAME` in `.env` (default `wechat-bot`).
+- `tail1234.ts.net`: your Tailnet DNS name. Sign in to the Tailscale admin console and open the DNS page
+  (<https://login.tailscale.com/admin/dns>); it's the value under "Tailnet DNS name".
+
+Add `:8443/vnc.html` for the remote screen; the phone app and the web app use the address as it is.
 
 ### 2. Make yourself the owner
 
@@ -219,7 +231,7 @@ To manage reminders and memos from your phone, carry on with [Phone app](phone-a
 
 ### Updating
 
-See what changed in the [changelog](../../CHANGELOG.md) first. The version you're running is under 设置 → 关于
+See what changed in the [changelog](../../CHANGELOG.en.md) first. The version you're running is under 设置 → 关于
 (Settings → About) in the phone app or web app.
 
 | If you used | Update by |

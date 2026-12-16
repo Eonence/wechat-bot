@@ -6,6 +6,8 @@
                themselves "爸爸"). Each is added with a one-time code from the
                phone app: they send "绑定 123456" to the bot in a private chat.
                (Older versions stored a single "owner"; it is read as a list of one.)
+    admin      微信号 of the owner who gets system notices (a reminder that could not be sent...).
+               Picked in the phone app; unset or no longer an owner = the first owner.
     replyTo    {"private": [...], "groups": [...]}   "*" = all
     limits     what other people (not the owner) may use, see DEFAULT_LIMITS
 """
@@ -77,11 +79,48 @@ def remove_owner(wxid: str) -> bool:
         lst = owners()
         keep = [o for o in lst if o["wxid"] != wxid]
         db.set_setting("owners", keep)
+        if db.get_setting("admin", "") == wxid:
+            db.set_setting("admin", "")
     return len(keep) != len(lst)
 
 
 def owner_chats() -> list[str]:
     return [o["chat"] for o in owners() if o.get("chat")]
+
+
+def set_owner_chat(wxid: str, chat: str) -> bool:
+    """An owner wrote to the bot in their private chat: that title is their chat (owners added
+    by hand in the app have none, or a mistyped one). Returns True if it changed."""
+    chat = (chat or "").strip()
+    with _lock:
+        lst = owners()
+        for i, o in enumerate(lst):
+            if o["wxid"] == wxid and chat and o.get("chat") != chat:
+                lst[i] = {**o, "chat": chat}
+                db.set_setting("owners", lst)
+                return True
+    return False
+
+
+def admin() -> dict:
+    """The owner who gets system notices: the one picked in the app, else the first; {} if none."""
+    lst = owners()
+    picked = db.get_setting("admin", "")
+    return next((o for o in lst if o["wxid"] == picked), lst[0] if lst else {})
+
+
+def set_admin(wxid: str) -> bool:
+    with _lock:
+        if not any(o["wxid"] == wxid for o in owners()):
+            return False
+        db.set_setting("admin", wxid)
+    return True
+
+
+def owners_view() -> list[dict]:
+    """Owners for the phone app, the admin marked."""
+    a = admin().get("wxid")
+    return [{**o, "admin": o["wxid"] == a} for o in owners()]
 
 
 def reply_to() -> dict:

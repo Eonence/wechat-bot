@@ -1,6 +1,6 @@
 # Troubleshooting
 
-English · [中文](../zh-CN/troubleshooting.md)
+[中文](../zh-CN/troubleshooting.md) · English
 
 The logs usually tell you what's wrong:
 
@@ -29,7 +29,11 @@ Not for now: it has only been tested on x86_64, and the image installs the x86_6
 
 **The remote screen won't open**
 <http://localhost:6080/vnc.html> only works on the machine running Docker. From other devices use Tailscale,
-`https://<TS_HOSTNAME>.<tailnet>.ts.net:8443/vnc.html`, or set `VNC_BIND=0.0.0.0` in `.env` and open `http://<machine-ip>:6080/vnc.html`.
+`https://<TS_HOSTNAME>.<Tailnet DNS name>:8443/vnc.html` ([how to find it](installation.md#finding-your-tailscale-address)), or set `VNC_BIND=0.0.0.0`
+in `.env` and open `http://<machine-ip>:6080/vnc.html`.
+
+**I clicked 登录 (Log in), but the phone never gets the request**
+Click 取消 (Cancel) on the remote screen. It switches to a QR code; scan it with the bot's phone (WeChat → ＋ → 扫一扫).
 
 **Every restart needs a tap on the phone**
 That's how the WeChat client works; it isn't about the device identity. Restart the `wechat-bot` container as little as you can.
@@ -51,7 +55,7 @@ letting it talk in lots of groups.
   network (set `LLM_PROXY` if you need a proxy).
 
 **It doesn't see messages at all**
-- The chat isn't in `WX_WATCH_CHATS`.
+- The chat is neither on the reply lists in the phone app nor in `WX_WATCH_CHATS`. Unless a reply list is "all", the bot doesn't read chats that aren't on it.
 - The bridge log doesn't show state `main`: WeChat isn't logged in, or it's locked.
 
 **It says a reminder is set, but it isn't**
@@ -74,13 +78,15 @@ The model API failed (overloaded, network, credit). It says so once per chat per
 **"Can't connect"**
 - Is Tailscale on, on the phone? Is the `wechat-bot-tailscale` container running?
 - Without `TS_AUTHKEY`, check `docker logs wechat-bot-tailscale` for a login link that needs approving.
-- If the computer that built the APK had no Tailscale, the APK has no server address: enter it under 设置 → 手动修改连接.
+- Is the address in the app right? Check it under 设置 → 手动修改连接; it must start with `https://`.
 
 **A new APK won't install (signature conflict)**
-The Docker volume `android-debug-key` was deleted and the signature changed. Uninstall the old app first.
+The app on the phone was signed differently (for example, you built it yourself). Uninstall it first, install the
+new one, then enter the address and code again.
 
 **"Wrong access code"**
-`APP_TOKEN` in `.env` changed. Rebuild the APK, or enter the new code under 设置 → 手动修改连接. The web app just needs a new login.
+`APP_TOKEN` in `.env` changed. Enter the new code in the APK under 设置 → 手动修改连接; log in to the web app again
+with the new link.
 
 ## Voice
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The whole picture inside the 72dp the launcher shows (an adaptive icon is 108dp, the outer 18dp only
+     shows while it moves), so a round icon looks like the round avatar. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_launcher_avatar"
+    android:inset="18dp" />

@@ -1,6 +1,6 @@
 # Configuration
 
-English · [中文](../zh-CN/configuration.md)
+[中文](../zh-CN/configuration.md) · English
 
 Settings live in two places:
 
@@ -50,7 +50,7 @@ Other model settings:
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `BOT_TZ` | `Asia/Shanghai` | Time zone as an IANA name (`Europe/London`, `America/New_York`…). Reminders, "today" and "tomorrow" use it; daylight saving is handled |
+| `BOT_TZ` | `Asia/Shanghai` | Time zone, written as Region/City (`Asia/Shanghai`, `Europe/London`, `America/New_York`…). Reminders, "today" and "tomorrow" use it; daylight saving is handled |
 | `BOT_NAME` | empty | The bot's name |
 | `BOT_CURRENCY` | from the time zone | Currency for expenses when nobody says one, e.g. `USD`. Empty = guessed from `BOT_TZ` |
 | `BOT_PERSONA_FILE` | `personas/default.txt` | Speaking-style file, relative to `brain/`. `BOT_PERSONA_FILE=` with nothing after it gives a plain assistant tone |
@@ -58,7 +58,7 @@ Other model settings:
 | `BOT_OWNER_CHAT` | `文件传输助手` | The account's own chat (File Transfer). Messages sent there from the bot's phone count as the owner talking. Empty = off |
 | `BOT_PRIVATE_CHATS` | empty | Private chats to answer at first, comma-separated, names as WeChat shows them; `*` = all |
 | `BOT_GROUPS` | empty | Groups to answer at first; in groups it only answers when @-mentioned; `*` = all |
-| `WX_WATCH_CHATS` | empty | Chats the WeChat side opens to read messages; empty = all. Opening a chat marks it read on the phone, so leave out any it shouldn't touch |
+| `WX_WATCH_CHATS` | empty | Chats to read besides the ones on the reply lists (kept as context only, not answered), comma-separated. When a reply list is "all" (`*`), every chat is read. A chat that is read shows as read on the phone |
 | `BOT_HISTORY` | `40` | How many recent messages go along with each reply |
 | `BOT_DEBOUNCE` / `BOT_MEDIA_DEBOUNCE` | `2.0` / `8.0` | Seconds to wait when someone sends several messages in a row. A bit longer after a picture or file, since a question usually follows |
 
@@ -85,7 +85,7 @@ For a different style, write a text file like `brain/personas/example.txt`, put 
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `TS_HOSTNAME` | `wechat-bot` | Name in your tailnet; the phone connects to `https://<TS_HOSTNAME>.<your-tailnet>.ts.net` |
+| `TS_HOSTNAME` | `wechat-bot` | The bot's machine name in Tailscale; the phone connects to `https://<TS_HOSTNAME>.<Tailnet DNS name>` ([how to find it](installation.md#finding-your-tailscale-address)) |
 | `TS_AUTHKEY` | empty | Auth key for the first Tailscale login. Without it, find the login link in `docker logs wechat-bot-tailscale` |
 | `VNC_BIND` | `127.0.0.1` | Who can reach the remote screen (port 6080). `0.0.0.0` = anyone on your local network (password protected) |
 | `APP_BIND` | `127.0.0.1` | Who can reach the phone API and web app (port 8810). `0.0.0.0` = anyone on your local network (access code required) |
@@ -163,7 +163,7 @@ anyone's voice.
 
 In groups the reply starts with "@name ", but that's plain text; WeChat doesn't send a real mention notification.
 Several messages in a row get one reply, each chat gets at most 6 replies a minute, and the bot's own messages never
-set it off. Every message in a watched chat is kept as context, not only the ones it answers.
+set it off. Every message in a chat the bot reads is kept as context, not only the ones it answers.
 
 ## Owners
 
@@ -172,6 +172,9 @@ set it off. Every message in a watched chat is kept as context, not only the one
   phone. You get a 6-digit code; the new owner sends `绑定 123456` to the bot in a private chat. The code works for
   10 minutes and is thrown away after 5 wrong tries.
 - Owners can use everything, have no daily limit, and can see and change everyone's reminders.
+- With several owners, pick one with 设为管理员 (make admin) under 设置 → 主人. System notices (for example, a reminder
+  or scheduled task that couldn't be sent) go only to the admin; if you don't pick one, it's the first owner. Until
+  the admin has written to the bot in a private chat, notices go to File Transfer (文件传输助手).
 
 ## What others may use
 

@@ -101,8 +101,8 @@ services:
     restart: unless-stopped
 
   # Fixed address for your phone and for WeChat's screen, inside your tailnet only:
-  #   https://<TS_HOSTNAME>.<tailnet>.ts.net               -> brain:8810 (phone app, web app)
-  #   https://<TS_HOSTNAME>.<tailnet>.ts.net:8443/vnc.html -> wechat:6080 (WeChat's screen)
+  #   https://<TS_HOSTNAME>.<Tailnet DNS name>               -> brain:8810 (phone app, web app)
+  #   https://<TS_HOSTNAME>.<Tailnet DNS name>:8443/vnc.html -> wechat:6080 (WeChat's screen)
   tailscale:
     image: tailscale/tailscale:latest
     container_name: wechat-bot-tailscale

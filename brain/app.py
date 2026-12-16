@@ -57,6 +57,7 @@ LIMIT_NOTICE = "今天能陪你聊的次数用完啦，明天再来找我吧~"
 # When the model cannot answer (API down / overloaded after retries): better than silence.
 TROUBLE_NOTICE = "抱歉，我这会儿有点卡，没能回上你，过几分钟再问我一次吧~"
 TROUBLE_EVERY = 600       # at most once per chat in this many seconds
+BIND_HINT_EVERY = 600     # "no binding is waiting": at most once per chat in this many seconds
 
 DEBOUNCE = float(os.environ.get("BOT_DEBOUNCE", "2.0"))  # wait for a burst of messages to finish
 # After a picture / file / sticker people usually type the question next: wait longer.
@@ -313,6 +314,7 @@ class Brain:
         self.limiter = humanize.RateLimiter()
         self.people_seen: set[tuple] = set()
         self.trouble_sent: dict[str, float] = {}
+        self.bind_hint_sent: dict[str, float] = {}
         self.private_chats: dict | None = None
 
     # ---- events
@@ -354,9 +356,19 @@ class Brain:
             item["owner"] = True
         if not out and not group and sender_id:
             self._follow_rename(sender_id, key, chat)
+            if is_owner and settings.set_owner_chat(sender_id, chat):
+                log(f"主人（微信号 {sender_id}）的聊天是「{chat}」，记下了")
         store.append(key, item)
         self._remember_person(item, key)
         rt = settings.reply_to()
+
+        # Catching up after the bridge was down: what was answered meanwhile (by the phone, or
+        # another copy of the bot) is context only. So is a private message whose sender could
+        # not be identified: an owner would be taken for a stranger.
+        if not out and (ev.get("answered") or (ev.get("catchup") and not group and not sender_id)):
+            log(f"→ {chat} | {item['sender']} | {item['text'][:40]!r} | "
+                f"{'answered while I was away' if ev.get('answered') else 'sender unknown'}: not replying")
+            return
 
         # Owner binding: "绑定 123456" with the code shown in the phone app, in a private chat.
         if not out and not group:
@@ -366,7 +378,13 @@ class Brain:
                 if answer is None and settings.says_bind(item["text"]):
                     answer = settings.BIND_FORMAT    # "绑定 1234567": a typo, not a wrong code
             elif settings.says_bind(item["text"]) and (is_owner or _allowed(rt["private"], key)):
-                answer = settings.NO_BINDING   # not for the model: it would say it has no such feature
+                # Not for the model: it would say it has no such feature. Once is enough
+                # (several old "绑定" messages read at once after a restart).
+                if time.time() - self.bind_hint_sent.get(key, 0) < BIND_HINT_EVERY:
+                    log(f"binding attempt in {chat!r} again: already told there is no code waiting")
+                    return
+                self.bind_hint_sent[key] = time.time()
+                answer = settings.NO_BINDING
             if answer:
                 log(f"binding attempt in {chat!r} (微信号 {sender_id or '?'}): {answer}")
                 self.pool.submit(self._send_and_store, key, chat, answer, key, item["ts"])
@@ -452,12 +470,14 @@ class Brain:
         log(f"send failed in {chat!r}: {res.get('error')}")
         return False
 
-    def notify_owners(self, text: str, skip_key: str = "") -> None:
-        """Tell the owners something went wrong (their private chats; 文件传输助手 if none)."""
-        chats = [c for c in settings.owner_chats() if chat_key(c) != skip_key] or \
-            ([OWNER_CHAT] if chat_key(OWNER_CHAT) != skip_key else [])
-        for c in chats:
-            self._send_and_store(chat_key(c), c, text)
+    def notify_admin(self, text: str, skip_key: str = "") -> None:
+        """Tell the admin owner (picked in the phone app) something went wrong, in their private
+        chat; 文件传输助手 if there is none, or if that chat is the one that failed."""
+        for c in (settings.admin().get("chat", ""), OWNER_CHAT):
+            if c and chat_key(c) != skip_key:
+                self._send_and_store(chat_key(c), c, text)
+                return
+        log(f"no chat to tell the admin: {text[:60]!r}")
 
     def _echo_of_own_reply(self, key: str, text: str) -> bool:
         """Safety net if the bridge failed to mark our reply as fromBot. Group replies
@@ -527,9 +547,9 @@ class Brain:
             if attempts >= 5:
                 db.set_reminder(r["id"], status="failed", attempts=attempts)
                 log(f"reminder #{r['id']} failed for good: {res.get('error')}")
-                self.notify_owners(f"有个提醒没发出去：给「{r['chat']}」的「{r['content'][:40]}」"
-                                   f"（{tools.fmt(r['due_ts'])}），试了 5 次都没发成功。"
-                                   "可能对方删了我，或者改了备注名、群名。", skip_key=r["chat_key"])
+                self.notify_admin(f"有个提醒没发出去：给「{r['chat']}」的「{r['content'][:40]}」"
+                                  f"（{tools.fmt(r['due_ts'])}），试了 5 次都没发成功。"
+                                  "可能对方删了我，或者改了备注名、群名。", skip_key=r["chat_key"])
             else:  # try again in a minute
                 db.set_reminder(r["id"], attempts=attempts, due_ts=now + 60)
                 log(f"reminder #{r['id']} not sent ({res.get('error')}); retry {attempts}/4 in 60s")
@@ -587,9 +607,9 @@ class Brain:
         res = bridge_send(r["chat"], outgoing)
         if not res.get("ok"):
             log(f"task #{r['id']}: send failed: {res.get('error')}")
-            self.notify_owners(f"定时任务「{r['content'][:40]}」的结果没发到「{r['chat']}」"
-                               f"（{res.get('error') or '发送失败'}）。可能对方删了我，或者改了备注名、群名。",
-                               skip_key=r["chat_key"])
+            self.notify_admin(f"定时任务「{r['content'][:40]}」的结果没发到「{r['chat']}」"
+                              f"（{res.get('error') or '发送失败'}）。可能对方删了我，或者改了备注名、群名。",
+                              skip_key=r["chat_key"])
             return
         self.limiter.record()
         actions = [f"定时任务 #{r['id']}「{r['content'][:30]}」"]

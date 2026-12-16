@@ -1,42 +1,52 @@
-# Changelog
+# 更新记录
 
-English · [中文](CHANGELOG.zh-CN.md)
+中文 · [English](CHANGELOG.en.md)
 
-The version lives in `brain/VERSION`; the bot, the web app and the Android app share it. You can see it under
-设置 → 关于 (Settings → About) in the app, or just ask the bot in WeChat which version it is.
+版本号写在 `brain/VERSION`，后台、网页版和安卓 APP 用的是同一个。
+在手机 APP 或网页版的「设置 → 关于」里能看到；也可以直接在微信里问机器人「你是什么版本」。
 
-## 1.0.1 (2026-12-14)
+## 1.0.2（2026-12-16）
 
-Fixes. This update changes both `bot/` and `brain/`: replace both folders and restart both containers
-(WeChat then asks for a login confirmation on the phone). The Android app has a new version too (the add-owner dialog).
+这次 `bot/` 和 `brain/` 都改了：两个文件夹都要换，两个容器都要重启（之后微信会要你在手机上确认登录）。
+安卓 APP 也有新版，以后直接在 GitHub 的 Releases 里下载。
 
-- With "reply to all friends / all groups" set on the phone, the bot now really reads every chat. Before, it kept
-  watching only the chats listed in `WX_WATCH_CHATS`, so messages from anyone else were never seen.
-- Messages that arrive while the bot is writing a reply get their own answer instead of being skipped.
-- In a group, when two people @ the bot at the same time, both get an answer.
-- Owner binding: "绑定：123456", "绑定 123 456", full-width digits or just the six digits all work; a wrong code says
-  how many tries are left; a code of the wrong length gets a hint and doesn't count as a try; the bot no longer
-  claims it has no binding feature; once a code is voided, the app's dialog says so.
-- When a reminder or a scheduled task's result can't be sent (the person deleted the bot, or the chat was renamed),
-  the owners get a message about it.
-- When you change a friend's remark, their chat history, reminders, memos and reply settings follow the new name,
-  and the bot doesn't answer old messages a second time.
-- Senders are recognized per chat: two people with the same avatar are no longer taken for the same person (someone
-  copying the owner's avatar could pass for the owner in a private chat).
-- Conditional scheduled tasks send just the result, without "the condition is met, so…".
+- 系统通知只发给一个主人：在手机 APP 或网页版的「设置 → 主人」里，可以把一个主人设成管理员。
+  提醒、定时任务发不出去这类通知只发给管理员，其他主人不会收到。没设的话就是第一个主人。
+- 在 APP 里手动添加的主人，第一次私聊机器人时会自动记下他的聊天，以后通知能发到他那里。
+- 机器人停了一阵再启动，会把这段时间的消息补读一遍。其中已经有人回过的（你在手机上回的，或者别的机器上的机器人回的），
+  只存下来当上下文，不会再回一遍；私聊里认不出是谁发的旧消息也先不回，免得把主人当成陌生人。
+- 没有在等绑定时连发好几次「绑定 …」，10 分钟内只提示一次。
+- 安卓 APP 不用自己编译了：每个版本在 GitHub 的 Releases 里都有现成的安装包。第一次打开时填地址和访问口令就能用，
+  也可以直接粘贴网页版的登录链接。APP 的默认图标也换了。
 
-## 1.0.0 (2026-12-13)
+## 1.0.1（2026-12-14）
 
-First release.
+修问题的版本。这次 `bot/` 和 `brain/` 都改了：两个文件夹都要换，两个容器都要重启（之后微信会要你在手机上确认登录）。
+安卓 APP 也有新版（添加主人的窗口）。
 
-- Runs the official Linux WeChat in Docker and answers with the language model you set up (openai or anthropic format)
-- Chat and questions, web lookups that end with the source link
-- Reads pictures, PDFs, Word and Excel files
-- Reminders: one-off, daily, weekdays, weekly, monthly, yearly, lunar; scheduled tasks, optionally with a condition
-- Memos (which can become reminders), expenses, lists shared in groups
-- Group summaries, a calculator, dates and the lunar calendar
-- Long-term memory per person
-- Shopping and local questions, using the sites people in your country use
-- Voice replies (two common speech API formats)
-- Android app and iPhone web app for reminders, memos, chat history, contacts and permissions
-- Owners recognized by WeChat ID; what others may use, and how often, is set on the phone
+- 在手机上把回复范围设成「所有好友 / 所有群」后，机器人会真的去读所有聊天。以前它仍然只看 `WX_WATCH_CHATS`
+  里写的那几个聊天，别人发来的消息根本看不到。
+- 机器人正在写回复时又收到的消息，会接着回，不会再被漏掉。
+- 群里两个人同时 @ 机器人，两个人都会收到回复。
+- 绑定主人：「绑定：123456」「绑定 123 456」、全角数字、只发 6 位数字都能认；输错时会说还能试几次；位数打错会提示格式，
+  不算一次；机器人不会再说自己没有绑定功能；验证码作废后，APP 的窗口会显示已失效。
+- 提醒或定时任务的结果发不出去时（对方删了机器人，或者聊天改了名字），会发消息告诉主人。
+- 给好友改备注名后，聊天记录、提醒、备忘和回复设置都会跟着换到新名字，也不会把以前的消息再回答一遍。
+- 按聊天分别认人：两个人头像一样，不会再被当成同一个人（以前有人换成主人的头像，私聊时可能被当成主人）。
+- 带条件的定时任务，条件满足时只发结果，不再先说「条件满足，所以……」。
+
+## 1.0.0（2026-12-13）
+
+第一个正式版本。
+
+- 用 Docker 跑官方 Linux 版微信，回复用你配置的大模型（openai 或 anthropic 格式）
+- 聊天、问答，联网查资料，回答最后附上网址
+- 看图片，读 PDF、Word、Excel
+- 提醒：一次性、每天、工作日、每周、每月、每年、农历；定时任务，可以带条件
+- 备忘录（能直接设成提醒）、记账、清单（群里共用）
+- 群聊总结、计算器、日期和农历
+- 长期记忆，按人记
+- 购物比价和当地生活查询，按你所在的国家找常用网站
+- 语音回复（两种常见的语音接口格式）
+- 安卓 APP 和 iPhone 网页版：管提醒、备忘、聊天记录、联系人和权限
+- 主人认微信号，其他人的权限和每天次数可以在手机上改

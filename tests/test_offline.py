@@ -1219,6 +1219,95 @@ def test_renamed_friend_keeps_history():
     settings.set_reply_to(["*"], ["*"])
 
 
+
+def test_notices_go_to_the_admin_only():
+    settings.add_owner("owner_wx", "Alice", "Alice")
+    settings.add_owner("bob_wx", "Bob", "Bob")
+    b = app.Brain()
+
+    def failed_reminder(chat):
+        rid = db.add_reminder(chat, app.chat_key(chat), False, "app", chat, "交电费", time.time() - 1, "")
+        real = app.bridge_send
+        app.bridge_send = lambda c, text: {"ok": False, "error": "no search result"} if c == chat else real(c, text)
+        SENT.clear()
+        try:
+            for _ in range(5):
+                db.set_reminder(rid, due_ts=time.time() - 1)
+                b.fire_reminder(db.get_reminder(rid))
+        finally:
+            app.bridge_send = real
+        return [x[1] for x in SENT if "交电费" in x[2]]
+
+    try:
+        assert settings.admin()["wxid"] == "owner_wx"                      # nobody picked: the first owner
+        assert failed_reminder("删了我的人") == ["Alice"]                   # one notice, not one per owner
+        st, r = api("POST", "/api/owners/admin", {"wxid": "bob_wx"})
+        assert st == 200 and [o["wxid"] for o in r["owners"] if o["admin"]] == ["bob_wx"], r
+        assert api("POST", "/api/owners/admin", {"wxid": "nobody_wx"})[0] == 404
+        assert failed_reminder("删了我的人") == ["Bob"]
+        assert failed_reminder("Bob") == [settings.OWNER_CHAT]             # the admin's own chat failed
+        settings.add_owner("carol_wx", "Carol")                           # added by hand: no chat yet
+        settings.set_admin("carol_wx")
+        assert failed_reminder("删了我的人") == [settings.OWNER_CHAT]
+        st, s = api("GET", "/api/settings")
+        assert [o["admin"] for o in s["owners"] if o["wxid"] == "carol_wx"] == [True], s
+        settings.remove_owner("carol_wx")                                  # admin removed: back to the first
+        assert settings.admin()["wxid"] == "owner_wx" and not settings.db.get_setting("admin", "")
+    finally:
+        settings.remove_owner("bob_wx")
+        settings.remove_owner("carol_wx")
+        settings.db.set_setting("admin", "")
+
+
+def test_owner_chat_filled_in_when_they_write():
+    settings.set_reply_to(["*"], ["*"])
+    settings.add_owner("hand_wx", "小周")                                  # added by hand in the app
+    b = app.Brain()
+    b.limiter.wait_time = lambda: 0
+    try:
+        assert not next(o for o in settings.owners() if o["wxid"] == "hand_wx")["chat"]
+        deliver(b, ev("周周", "在吗", wxid="hand_wx"))
+        assert next(o for o in settings.owners() if o["wxid"] == "hand_wx")["chat"] == "周周"
+        deliver(b, ev("测试群", "@机器人 在吗", group=True, sender="周周", wxid="hand_wx", at=True))
+        assert next(o for o in settings.owners() if o["wxid"] == "hand_wx")["chat"] == "周周"   # not a group
+    finally:
+        settings.remove_owner("hand_wx")
+
+
+def test_no_binding_hint_once():
+    settings.set_reply_to(["*"], ["*"])
+    api("DELETE", "/api/owners/bind")
+    b = app.Brain()
+    b.limiter.wait_time = lambda: 0
+    s = deliver(b, ev("旧消息", "绑定 111111", wxid="old_wx"), ev("旧消息", "绑定 222222", wxid="old_wx"),
+                ev("旧消息", "绑定 333333", wxid="old_wx"))
+    assert [x[2] for x in s].count(settings.NO_BINDING) == 1, s
+    s = deliver(b, ev("另一个人", "绑定 111111", wxid="other_wx"))
+    assert s and s[0][2] == settings.NO_BINDING, s                     # per chat
+
+
+def test_catchup_answered_elsewhere_is_context_only():
+    settings.add_owner("owner_wx", "Alice", "Alice")
+    settings.set_reply_to(["*"], ["*"])
+    api("DELETE", "/api/owners/bind")
+    b = app.Brain()
+    b.limiter.wait_time = lambda: 0
+    old = ev("补读", "明天几点开会", wxid="cu_wx")
+    old.update(catchup=True, answered=True)
+    s = deliver(b, old, {**ev("补读", "九点", out=True), "catchup": True})
+    assert not s, s                                                   # someone answered it meanwhile
+    assert "明天几点开会" in [it.get("text") for it in store.recent("补读", 10)]   # still kept as context
+    new = ev("补读", "那后天呢", wxid="cu_wx")
+    new["catchup"] = True
+    s = deliver(b, new)
+    assert s and s[0][1] == "补读", s                                   # nobody answered this one
+    unknown = ev("Alice", "绑定 123456")                                # off-screen avatar: no 微信号
+    unknown["catchup"] = True
+    s = deliver(b, unknown, {**ev("Alice", "你帮我看看天气"), "catchup": True})
+    assert not s, s                                                   # could be the owner: don't guess
+    s = deliver(b, ev("Alice", "今天天气怎么样", wxid="owner_wx"))
+    assert s and s[0][1] == "Alice", s
+
 if __name__ == "__main__":
     names = [n for n in sorted(globals()) if n.startswith("test_")]
     only = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else None

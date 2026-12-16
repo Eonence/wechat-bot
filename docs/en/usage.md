@@ -1,6 +1,6 @@
 # Usage
 
-English · [中文](../zh-CN/usage.md)
+[中文](../zh-CN/usage.md) · English
 
 Just talk to it in WeChat. Text, voice messages (WeChat turns them into text first), pictures and files all work.
 It answers in the language you write in.
@@ -127,5 +127,6 @@ these are in the tests.
 
 ## Tips
 
-- To keep it quieter, put only the chats you need in `WX_WATCH_CHATS` and set `BOT_QUIET_HOURS`.
+- To keep it quieter, in the phone app's Settings → 回复谁 (who it answers), turn off 所有好友都回复 / 所有群都回复 (answer
+  everyone) and add only the people and groups you need; and set `BOT_QUIET_HOURS` so it stays quiet at night.
 - To spend less, use a smaller model and don't give others scheduled tasks.

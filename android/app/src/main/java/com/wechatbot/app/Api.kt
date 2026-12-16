@@ -111,9 +111,10 @@ data class Contact(
     }
 }
 
-data class Owner(val wxid: String, val name: String, val chat: String) {
+data class Owner(val wxid: String, val name: String, val chat: String, val admin: Boolean) {
     companion object {
-        fun from(o: JSONObject) = Owner(o.optString("wxid"), o.optString("name"), o.optString("chat"))
+        fun from(o: JSONObject) = Owner(o.optString("wxid"), o.optString("name"), o.optString("chat"),
+            o.optBoolean("admin"))
     }
 }
 
